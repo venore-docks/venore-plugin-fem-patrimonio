@@ -1,0 +1,272 @@
+import type { OperationResult } from "@venore/plugin-sdk";
+import {
+  ACTIVE_STATUSES,
+  RETIRED,
+  STATUS_LABEL,
+  isAssetStatus,
+  isInterventionType,
+  type AssetEventState,
+  type AssetFields,
+  type AssetPlan,
+  type AssetState,
+  type AssetStatus,
+  type FieldChange,
+} from "../../contracts/types";
+import { daysBetween } from "../dates";
+import { PATRIMONIO_PERMISSIONS, type PatrimonioPermission } from "../permissions";
+import { failure, ok } from "../results";
+import { describeEvent } from "./events";
+import { cleanLongText, cleanText, parseInteger, parseIsoDay } from "./text";
+
+// Regras dos equipamentos. Puras: sem banco, sem relógio próprio e sem sessão. Cada mudança é decidida aqui a partir
+// do estado atual (lido com a linha travada, ver shared/stores/asset-store.ts) e vira um AssetPlan: o que muda no
+// equipamento e o registro que entra no histórico. Nada se apaga: o que saiu errado se desfaz com um estorno, que é
+// outro registro.
+
+export function assetDisplayName(asset: { categoryName: string; brand: string; model: string }): string {
+  return `${asset.categoryName} ${asset.brand} ${asset.model}`.replace(/\s+/g, " ").trim();
+}
+
+/** Avisos que pedem ação: lâmpada perto do fim e garantia vencendo. `today` = AAAA-MM-DD. */
+export function assetWarnings(asset: Pick<AssetState, "lampHours" | "lampLifeHours" | "warrantyUntil" | "status">, today: string): string[] {
+  if (asset.status === RETIRED) return [];
+  const warnings: string[] = [];
+  if (asset.lampHours !== null && asset.lampLifeHours !== null && asset.lampLifeHours > 0) {
+    const percent = Math.round((asset.lampHours / asset.lampLifeHours) * 100);
+    if (percent >= 90) warnings.push(`Lâmpada em ${percent}% da vida útil (${asset.lampHours} de ${asset.lampLifeHours} h)`);
+  }
+  if (asset.warrantyUntil) {
+    const days = daysBetween(today, asset.warrantyUntil);
+    if (days >= 0 && days <= 30) warnings.push(days === 0 ? "Garantia vence hoje" : `Garantia vence em ${days} ${days === 1 ? "dia" : "dias"}`);
+  }
+  return warnings;
+}
+
+/** Parado, em conserto ou com aviso. Equipamento baixado não pede atenção. */
+export function needsAttention(asset: Pick<AssetState, "lampHours" | "lampLifeHours" | "warrantyUntil" | "status">, today: string): boolean {
+  if (asset.status === RETIRED) return false;
+  return asset.status !== "in_use" || assetWarnings(asset, today).length > 0;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Campos cadastrais
+
+export type AssetFieldsInput = {
+  assetNumber?: unknown;
+  categoryId?: unknown;
+  brand?: unknown;
+  model?: unknown;
+  serial?: unknown;
+  custodianName?: unknown;
+  acquiredOn?: unknown;
+  /** Já em centavos (o handler lê o texto digitado); NaN = inválido. */
+  purchasePriceCents?: number | null;
+  warrantyUntil?: unknown;
+  lampHours?: unknown;
+  lampLifeHours?: unknown;
+  notes?: unknown;
+};
+
+export type FieldsContext = {
+  /** A categoria escolhida, se existe e pode ser usada. */
+  category: { id: string; tracksLampHours: boolean } | null;
+  /** Quem não vê valores não informa nem altera o valor pago. */
+  canSeeCosts: boolean;
+  /** Valor pago já gravado (correção por quem não vê valores mantém este). */
+  currentPriceCents: number | null;
+};
+
+/** Lê e valida os campos cadastrais. Cadastro e correção usam a mesma regra. */
+export function parseAssetFields(input: AssetFieldsInput, context: FieldsContext): OperationResult<AssetFields> {
+  const assetNumber = cleanText(input.assetNumber, 40).toUpperCase();
+  if (!assetNumber) return failure("VALIDATION", "Informe o número de patrimônio.");
+  if (!context.category) return failure("VALIDATION", "Escolha a categoria.");
+  const brand = cleanText(input.brand, 60);
+  const model = cleanText(input.model, 80);
+  if (!brand || !model) return failure("VALIDATION", "Informe marca e modelo.");
+  const acquiredOn = parseIsoDay(input.acquiredOn);
+  if (acquiredOn === undefined) return failure("VALIDATION", "Data de aquisição inválida.");
+  const warrantyUntil = parseIsoDay(input.warrantyUntil);
+  if (warrantyUntil === undefined) return failure("VALIDATION", "Data de garantia inválida.");
+
+  let purchasePriceCents = context.currentPriceCents;
+  if (context.canSeeCosts) {
+    purchasePriceCents = input.purchasePriceCents ?? null;
+    if (purchasePriceCents !== null && (!Number.isInteger(purchasePriceCents) || purchasePriceCents < 0)) return failure("VALIDATION", "Valor pago inválido.");
+  }
+
+  let lampHours: number | null = null;
+  let lampLifeHours: number | null = null;
+  if (context.category.tracksLampHours) {
+    lampHours = parseInteger(input.lampHours, 0, 100_000);
+    lampLifeHours = parseInteger(input.lampLifeHours, 1, 100_000);
+    if (Number.isNaN(lampHours) || Number.isNaN(lampLifeHours)) return failure("VALIDATION", "Horas de lâmpada inválidas.");
+  }
+
+  return ok({
+    assetNumber,
+    categoryId: context.category.id,
+    brand,
+    model,
+    serial: cleanText(input.serial, 80),
+    custodianName: cleanText(input.custodianName, 80),
+    acquiredOn,
+    purchasePriceCents,
+    warrantyUntil,
+    lampHours,
+    lampLifeHours,
+    notes: cleanLongText(input.notes, 1000),
+  });
+}
+
+/** Situação inicial de um cadastro: qualquer uma, menos "Baixado". */
+export function parseInitialStatus(value: unknown): AssetStatus | null {
+  if (value === undefined || value === null || value === "") return "in_use";
+  return isAssetStatus(value) && value !== RETIRED ? value : null;
+}
+
+const EDITABLE_FIELDS = ["assetNumber", "brand", "model", "serial", "custodianName", "acquiredOn", "purchasePriceCents", "warrantyUntil", "lampHours", "lampLifeHours", "notes"] as const;
+
+/** Correção do cadastro: só o que mudou vai para o histórico, com o valor antigo e o novo. */
+export function planEdit(
+  asset: AssetState,
+  fields: AssetFields,
+  names: { currentCategoryName: string; newCategoryName: string; newLabelCode: string | null },
+): OperationResult<AssetPlan> {
+  const changes: FieldChange[] = [];
+  if (asset.categoryId !== fields.categoryId) changes.push({ field: "category", from: names.currentCategoryName, to: names.newCategoryName });
+  for (const field of EDITABLE_FIELDS) {
+    const from = asset[field] ?? null;
+    const to = fields[field] ?? null;
+    if ((from === "" ? null : from) !== (to === "" ? null : to)) changes.push({ field, from: from === "" ? null : from, to: to === "" ? null : to });
+  }
+  if (names.newLabelCode) {
+    if (asset.labelCode) return failure("LABEL_TAKEN", "Este equipamento já tem etiqueta. A etiqueta não se troca.");
+    changes.push({ field: "labelCode", from: null, to: names.newLabelCode });
+  }
+  if (changes.length === 0) return failure("NOTHING_CHANGED", "Nada mudou.");
+  const patch = { ...fields, ...(names.newLabelCode ? { labelCode: names.newLabelCode } : {}) };
+  return ok({ patch, event: { type: "edited", data: { kind: "edited", changes }, laborCents: null } });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Intervenção, local e situação
+
+export type InterventionInput = {
+  type?: unknown;
+  description?: unknown;
+  statusAfter?: unknown;
+  /** Só para categoria que controla lâmpada. Vazio = não mexeu. */
+  lampHours?: unknown;
+  /** Já em centavos; NaN = inválido. Ignorado para quem não vê valores. */
+  laborCents?: number | null;
+};
+
+export function planIntervention(asset: AssetState, input: InterventionInput, context: { tracksLampHours: boolean; canSeeCosts: boolean }): OperationResult<AssetPlan> {
+  if (asset.status === RETIRED) return failure("RETIRED", "Este equipamento foi baixado. Mude a situação antes de registrar uma intervenção.");
+  if (!isInterventionType(input.type)) return failure("VALIDATION", "Escolha o tipo de intervenção.");
+  const description = cleanLongText(input.description, 1000);
+  if (description.length < 3) return failure("VALIDATION", "Conte em poucas palavras o que foi feito.");
+  const statusAfter = input.statusAfter === undefined || input.statusAfter === null || input.statusAfter === "" ? asset.status : input.statusAfter;
+  if (!isAssetStatus(statusAfter) || statusAfter === RETIRED) return failure("VALIDATION", "Situação inválida.");
+
+  let laborCents: number | null = null;
+  if (context.canSeeCosts) {
+    laborCents = input.laborCents ?? null;
+    if (laborCents !== null && (!Number.isInteger(laborCents) || laborCents < 0)) return failure("VALIDATION", "Valor da mão de obra inválido.");
+  }
+
+  let lampHoursAfter: number | null = null;
+  if (context.tracksLampHours) {
+    lampHoursAfter = parseInteger(input.lampHours, 0, 100_000);
+    if (Number.isNaN(lampHoursAfter)) return failure("VALIDATION", "Horas de lâmpada inválidas.");
+  }
+
+  return ok({
+    patch: { status: statusAfter, ...(lampHoursAfter !== null ? { lampHours: lampHoursAfter } : {}) },
+    event: {
+      type: "intervention",
+      laborCents,
+      data: {
+        kind: "intervention",
+        interventionType: input.type,
+        description,
+        statusBefore: asset.status,
+        statusAfter,
+        lampHoursBefore: lampHoursAfter === null ? null : asset.lampHours,
+        lampHoursAfter,
+      },
+    },
+  });
+}
+
+export function planMove(asset: AssetState, from: { name: string }, to: { id: string; name: string } | null, reason: unknown): OperationResult<AssetPlan> {
+  if (!to) return failure("VALIDATION", "Escolha o novo local.");
+  if (to.id === asset.locationId) return failure("NOTHING_CHANGED", "O equipamento já está nesse local.");
+  return ok({
+    patch: { locationId: to.id },
+    event: {
+      type: "moved",
+      laborCents: null,
+      data: { kind: "moved", fromLocationId: asset.locationId, fromLocationName: from.name, toLocationId: to.id, toLocationName: to.name, reason: cleanText(reason, 200) },
+    },
+  });
+}
+
+export function planStatusChange(asset: AssetState, status: unknown, reason: unknown): OperationResult<AssetPlan> {
+  if (!isAssetStatus(status)) return failure("VALIDATION", "Escolha a situação.");
+  if (status === asset.status) return failure("NOTHING_CHANGED", `O equipamento já está "${STATUS_LABEL[asset.status]}".`);
+  const cleanReason = cleanText(reason, 200);
+  // Dar baixa tira o equipamento da lista do dia a dia: o motivo fica registrado.
+  if (status === RETIRED && cleanReason.length < 3) return failure("VALIDATION", "Para dar baixa, informe o motivo.");
+  return ok({ patch: { status }, event: { type: "status_changed", laborCents: null, data: { kind: "status_changed", from: asset.status, to: status, reason: cleanReason } } });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Estorno
+
+/** Permissão que desfaz o registro; null = este tipo não se estorna (ou já foi estornado). */
+export function reversalPermission(event: Pick<AssetEventState, "type" | "reversedByEventId">): PatrimonioPermission | null {
+  if (event.reversedByEventId) return null;
+  if (event.type === "intervention") return PATRIMONIO_PERMISSIONS.assetsIntervene;
+  if (event.type === "moved" || event.type === "status_changed") return PATRIMONIO_PERMISSIONS.assetsMove;
+  return null;
+}
+
+/**
+ * Desfaz um registro com outro registro. Local e situação só voltam se nada mudou depois; numa intervenção, cada
+ * efeito (situação, horas de lâmpada) volta se ainda está como ela deixou.
+ */
+export function planReversal(asset: AssetState, event: AssetEventState, reason: unknown, can: (permission: PatrimonioPermission) => boolean): OperationResult<AssetPlan> {
+  if (event.assetId !== asset.id) return failure("NOT_FOUND", "Registro não encontrado.");
+  if (event.reversedByEventId) return failure("ALREADY_REVERSED", "Este registro já foi estornado.");
+  const permission = reversalPermission(event);
+  if (!permission) return failure("NOT_REVERSIBLE", "Este tipo de registro não se estorna.");
+  if (!can(permission)) return failure("FORBIDDEN", "Você não tem permissão para estornar este registro.");
+
+  const data = event.data;
+  const patch: AssetPlan["patch"] = {};
+  if (data.kind === "moved") {
+    if (asset.locationId !== data.toLocationId) return failure("CHANGED_SINCE", "O equipamento já mudou de local depois disso. Registre uma nova movimentação.");
+    patch.locationId = data.fromLocationId;
+  } else if (data.kind === "status_changed") {
+    if (asset.status !== data.to) return failure("CHANGED_SINCE", "A situação já mudou depois disso. Registre uma nova mudança.");
+    patch.status = data.from;
+  } else if (data.kind === "intervention") {
+    if (asset.status === data.statusAfter) patch.status = data.statusBefore;
+    if (data.lampHoursAfter !== null && asset.lampHours === data.lampHoursAfter) patch.lampHours = data.lampHoursBefore;
+  }
+
+  return ok({
+    patch,
+    event: {
+      type: "reversal",
+      laborCents: null,
+      data: { kind: "reversal", reversedType: event.type, reversedTitle: describeEvent(event.data, null, { canSeeCosts: false }).title, reversedAt: event.occurredAt, reason: cleanText(reason, 200) },
+    },
+  });
+}
+
+export function isActiveStatus(status: AssetStatus): boolean {
+  return ACTIVE_STATUSES.includes(status);
+}

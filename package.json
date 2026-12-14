@@ -1,0 +1,33 @@
+{
+  "name": "@venore/plugin-fem-patrimonio",
+  "version": "0.1.0",
+  "venore": {
+    "key": "patrimonio"
+  },
+  "description": "Patrimônio: equipamentos com etiqueta QR, ficha e histórico de intervenções (plugin do Venore Docks).",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/venore-docks/venore-plugin-fem-patrimonio.git"
+  },
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./manifest": "./manifest.ts",
+    "./route-table": "./routes/route-table.ts",
+    "./contributions": "./contributions.ts",
+    "./migrations/*": "./migrations/*",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "drizzle-orm": ">=0.45",
+    "next": ">=16",
+    "qrcode": ">=1.5",
+    "react": ">=19",
+    "sonner": ">=2"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.10"
+  }
+}

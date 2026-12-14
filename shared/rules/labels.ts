@@ -1,0 +1,57 @@
+// Etiquetas: 6 caracteres de um alfabeto sem os pares que se confundem na hora de digitar
+// (0/O, 1/I/L, 2/Z, 5/S, 8/B). O QR da etiqueta leva só o endereço `<portal>/q/<código>`. Puro.
+
+export const LABEL_ALPHABET = "ACDEFGHJKMNPQRTUVWXY3479";
+export const LABEL_LENGTH = 6;
+export const MAX_LABELS_PER_BATCH = 60;
+
+/** Tira traço, espaços e o que mais vier; maiúsculas. */
+export function normalizeLabelCode(value: unknown): string {
+  return String(value ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+}
+
+/** Código que este sistema poderia ter gerado (não diz se existe). */
+export function isLabelCode(code: string): boolean {
+  return code.length === LABEL_LENGTH && [...code].every((char) => LABEL_ALPHABET.includes(char));
+}
+
+/** "EVCDP3" → "EVC-DP3". */
+export function formatLabelCode(code: string | null | undefined): string {
+  if (!code) return "";
+  return code.length === LABEL_LENGTH ? `${code.slice(0, 3)}-${code.slice(3)}` : code;
+}
+
+/** `randomIndex(n)` devolve um inteiro em [0, n). O sorteio vem de fora para o teste ser determinístico. */
+export function drawLabelCode(randomIndex: (exclusiveMax: number) => number): string {
+  let code = "";
+  for (let position = 0; position < LABEL_LENGTH; position += 1) code += LABEL_ALPHABET[randomIndex(LABEL_ALPHABET.length)];
+  return code;
+}
+
+/** `count` códigos diferentes entre si e de `taken`. */
+export function drawLabelCodes(count: number, taken: ReadonlySet<string>, randomIndex: (exclusiveMax: number) => number): string[] {
+  const used = new Set(taken);
+  const codes: string[] = [];
+  while (codes.length < count) {
+    const code = drawLabelCode(randomIndex);
+    if (used.has(code)) continue;
+    used.add(code);
+    codes.push(code);
+  }
+  return codes;
+}
+
+export const QR_PATH = "/q";
+
+export function labelPath(code: string): string {
+  return `${QR_PATH}/${code}`;
+}
+
+/** Uma etiqueta só pode ser ligada se existe e ainda está livre. Devolve a mensagem do problema, ou null. */
+export function labelProblem(label: { targetType: string | null } | null, code: string): string | null {
+  if (!label) return `A etiqueta ${formatLabelCode(code)} não existe.`;
+  if (label.targetType) return `A etiqueta ${formatLabelCode(code)} já está em uso.`;
+  return null;
+}

@@ -1,0 +1,43 @@
+import type { AssetEventState, AssetState, AssetSummary } from "../contracts/types";
+import { assetDisplayName, assetWarnings } from "./rules/assets";
+
+// Conversões entre a linha do banco e o que as regras e a tela usam. Puro (recebe a linha por tipo estrutural).
+
+type AssetLike = AssetState & { categoryName: string; locationName: string };
+
+export function toAssetState(row: AssetState): AssetState {
+  return {
+    id: row.id,
+    assetNumber: row.assetNumber,
+    labelCode: row.labelCode,
+    categoryId: row.categoryId,
+    brand: row.brand,
+    model: row.model,
+    serial: row.serial,
+    locationId: row.locationId,
+    custodianName: row.custodianName,
+    acquiredOn: row.acquiredOn,
+    purchasePriceCents: row.purchasePriceCents,
+    warrantyUntil: row.warrantyUntil,
+    status: row.status,
+    lampHours: row.lampHours,
+    lampLifeHours: row.lampLifeHours,
+    notes: row.notes,
+  };
+}
+
+export function toSummary(record: AssetLike, today: string): AssetSummary {
+  return {
+    id: record.id,
+    assetNumber: record.assetNumber,
+    name: assetDisplayName(record),
+    locationName: record.locationName,
+    status: record.status,
+    warnings: assetWarnings(record, today),
+  };
+}
+
+/** O registro do histórico como as regras o leem (a linha do banco guarda a data como Date). */
+export function toEventState(row: Omit<AssetEventState, "occurredAt"> & { occurredAt: Date }): AssetEventState {
+  return { id: row.id, assetId: row.assetId, type: row.type, data: row.data, laborCents: row.laborCents, occurredAt: row.occurredAt.toISOString(), reversedByEventId: row.reversedByEventId };
+}
