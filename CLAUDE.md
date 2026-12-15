@@ -17,8 +17,8 @@ de tela em português.
   `grants`). `capabilitiesFor(features, role, grants)` diz o que a pessoa pode: recurso ligado E (administrador OU
   liberação). `/admin/patrimonio` só cria setores, escolhe recursos e define administradores; agentes, categorias,
   locais e relatórios são do administrador do setor, em `/patrimonio/:setor/gestao`.
-- **Acesso não vem do RBAC.** No core há uma permissão só (`patrimonio.settings.manage`, que abre o admin e NÃO dá
-  acesso a `/patrimonio`). Em `/patrimonio` entra quem tem vínculo com algum setor; não há atalho para superadmin.
+- **Acesso não vem do RBAC.** No core há duas permissões: `patrimonio.menu` (só o item de menu do CMS que leva a
+  `/patrimonio`) e `patrimonio.settings.manage` (abre o admin). Nenhuma dá acesso a `/patrimonio`. Em `/patrimonio` entra quem tem vínculo com algum setor; não há atalho para superadmin.
 - **Camadas.** `features/<caso>/handler.ts` pede o setor e a capacidade (`requireSector`, ou `requireAssetSector` /
   `requireStockItemSector` quando a tela manda só o id) e lê o que veio do navegador; `service.ts` recebe o
   `SectorAccess`, decide e confere de novo se a linha é do setor (`outsideSector`); as regras puras ficam em

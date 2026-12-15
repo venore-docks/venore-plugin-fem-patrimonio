@@ -30,6 +30,7 @@ dele; os dados continuam guardados.
 
 | Quem | Onde é definido | Pode |
 |---|---|---|
+| **Quem vê o menu** | RBAC do core: `patrimonio.menu` | o item "Patrimônio" no menu do portal. Só o item: sem vínculo com um setor, `/patrimonio` responde "não encontrado". |
 | **Administração do portal** | RBAC do core: `patrimonio.settings.manage` | `/admin/patrimonio`: criar setores, escolher recursos, definir os administradores. **Não** dá acesso a `/patrimonio`. |
 | **Administrador do setor** | `/admin/patrimonio` (um setor pode ter vários) | tudo que o setor tem, mais **Gestão** (agentes, categorias, locais) e **Relatórios** |
 | **Agente do setor** | pelo administrador do setor, em Gestão | consulta o setor; o resto é liberado pessoa a pessoa |
@@ -57,14 +58,15 @@ de cada setor. Quem lê uma etiqueta de um setor em que não atua fica sabendo s
 | `/q/:codigo` | o que a etiqueta lida abre (ficha, cadastro ou aviso) |
 | `/ext/patrimonio/etiquetas/:lote` | folha de impressão (sem a casca do portal) |
 
-Não há item no menu principal do portal: o link `/patrimonio` é dado a quem usa.
+Item no menu do portal: criar no editor de menus do CMS um item do tipo rota, `/patrimonio`, exigindo a permissão
+`patrimonio.menu`, e dar essa permissão (num papel em `/admin/rbac`) a quem atua em algum setor.
 
 ## Instalar
 
 No core, como os outros plugins: dependência `@venore/plugin-fem-patrimonio` por tag no `package.json`, registros
 regenerados e o plugin ativado em `/admin/plugins`. O core aplica as migrations (schema `patrimonio`) ao instalar.
-Depois: dar `patrimonio.settings.manage` a quem vai criar os setores, criar os setores em `/admin/patrimonio` e
-incluir o administrador de cada um.
+Depois: dar `patrimonio.settings.manage` a quem vai criar os setores, criar os setores em `/admin/patrimonio`,
+incluir o administrador de cada um e, se quiser o item no menu, dar `patrimonio.menu` a quem usa.
 
 **Vindo da 0.1.0:** os equipamentos, categorias e etiquetas que já existiam passam para um setor "Tecnologia", criado
 pela migration, **sem administrador**. As permissões antigas (`patrimonio.ativos.*`, `patrimonio.custos.ver`,

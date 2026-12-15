@@ -6,7 +6,7 @@ export const patrimonioManifest: PluginManifest = {
   manifestVersion: "1.0.0",
   key: "patrimonio",
   name: "Patrimônio",
-  version: "0.2.0",
+  version: "0.2.1",
   description:
     "Patrimônio por setor: a administração do portal cria os setores (Almoxarifado, Tecnologia, Editora...), escolhe os recursos de cada um e define quem os administra. Cada setor usa o que precisa: equipamentos com ficha e histórico, manutenção, empréstimos, estoque por quantidade, etiquetas QR, valores. O administrador do setor inclui os agentes, libera o que cada um faz e vê os relatórios. Nada se apaga: erros se desfazem com estorno.",
   compatibility: { coreVersion: ">=2.0.0 <3.0.0" },
@@ -15,9 +15,13 @@ export const patrimonioManifest: PluginManifest = {
   dependencies: [{ pluginKey: "colabora", type: "optional" }],
   // Banco próprio: schema Postgres `patrimonio`. O core aplica as migrations pendentes ao instalar e a cada build.
   migrationsPath: "./migrations",
-  // Uma permissão só no RBAC do core: abre /admin/patrimonio (criar setores e definir administradores). O acesso a
-  // /patrimonio NÃO vem daqui: vem do vínculo da pessoa com um setor (administrador ou agente), guardado no plugin.
-  permissions: [{ key: "patrimonio.settings.manage", label: "Administrar o Patrimônio (criar setores e definir quem os administra)" }],
+  // Duas permissões no RBAC do core. `patrimonio.menu` só mostra o item "Patrimônio" no menu do portal (item de menu do
+  // CMS com rota /patrimonio e esta permissão). `patrimonio.settings.manage` abre /admin/patrimonio. Nenhuma das duas
+  // dá acesso a /patrimonio: ele vem do vínculo da pessoa com um setor (administrador ou agente), guardado no plugin.
+  permissions: [
+    { key: "patrimonio.menu", label: "Ver o Patrimônio no menu do portal (o acesso às telas vem do vínculo com um setor)" },
+    { key: "patrimonio.settings.manage", label: "Administrar o Patrimônio (criar setores e definir quem os administra)" },
+  ],
   navigation: [
     {
       key: "patrimonio.admin",

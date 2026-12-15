@@ -1,8 +1,11 @@
-// A única permissão do plugin no RBAC do core (declarada no manifest.ts). Puro: servidor e navegador.
+// As permissões do plugin no RBAC do core (declaradas no manifest.ts). Puro: servidor e navegador.
 //
-// Ela abre /admin/patrimonio, que só cria setores, escolhe os recursos de cada um e define os administradores. O que
-// cada pessoa faz em /patrimonio NÃO vem do RBAC: vem do vínculo com o setor (shared/access.ts, shared/features.ts).
+// `menu` só mostra o item "Patrimônio" no menu do portal (o item é do CMS, com rota /patrimonio e esta permissão).
+// `settingsManage` abre /admin/patrimonio, que só cria setores, escolhe os recursos de cada um e define os
+// administradores. O que cada pessoa faz em /patrimonio NÃO vem do RBAC: vem do vínculo com o setor
+// (shared/access.ts, shared/features.ts).
 export const PATRIMONIO_PERMISSIONS = {
+  menu: "patrimonio.menu",
   settingsManage: "patrimonio.settings.manage",
 } as const;
 

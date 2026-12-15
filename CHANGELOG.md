@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.1
+
+- Nova permissão `patrimonio.menu`: só mostra o item "Patrimônio" no menu do portal. O item é criado no editor de
+  menus do CMS (tipo rota, `/patrimonio`, exigindo esta permissão). Não dá acesso às telas: em `/patrimonio` continua
+  entrando só quem é administrador ou agente de algum setor.
+
 ## v0.2.0
 
 O Patrimônio passa a ser **por setor**.
