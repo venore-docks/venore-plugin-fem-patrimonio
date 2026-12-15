@@ -10,4 +10,4 @@ export { patrimonioBreadcrumbSegments } from "./breadcrumbs";
 export { PATRIMONIO_PERMISSIONS } from "./shared/permissions";
 export type { PatrimonioPermission } from "./shared/permissions";
 
-export type { AssetDetail, AssetEventView, AssetStatus, AssetSummary, Capabilities, LabelResolution, Person } from "./contracts/types";
+export type { AssetDetail, AssetEventView, AssetStatus, AssetSummary, Capabilities, LabelResolution, Person, SectorFeature, SectorInfo, StockItemDetail, StockItemSummary } from "./contracts/types";

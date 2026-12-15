@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { cn } from "@venore/plugin-sdk/ui";
-import { STATUS_LABEL, type AssetStatus, type AssetSummary, type Capabilities } from "../../contracts/types";
-import { ASSETS, HOME, LABELS, READ, assetHref } from "../../shared/links";
+import { STATUS_LABEL, type AssetStatus, type AssetSummary, type Capabilities, type SectorFeature, type StockItemSummary } from "../../contracts/types";
+import { HOME, assetHref, assetsHref, labelsHref, manageHref, readHref, reportHref, sectorHref, stockHref, stockItemHref } from "../../shared/links";
 
 // Peças de tela comuns (servidor). Seguem a regra de design do core: lista num cartão só com divisórias, selo neutro
 // com bolinha, cor forte só para o que pede ação.
@@ -30,10 +30,10 @@ export function StatusBadge({ status }: { status: AssetStatus }) {
   );
 }
 
-export function AssetRow({ asset }: { asset: AssetSummary }) {
+export function AssetRow({ sector, asset }: { sector: string; asset: AssetSummary }) {
   return (
     <li>
-      <Link href={assetHref(asset.id)} className={ROW_LINK_CLASS}>
+      <Link href={assetHref(sector, asset.id)} className={ROW_LINK_CLASS}>
         <span className="min-w-0 flex-1 space-y-0.5">
           <span className="block truncate text-sm font-medium text-foreground">{asset.name}</span>
           <span className="block truncate text-xs text-muted-foreground">
@@ -52,6 +52,24 @@ export function AssetRow({ asset }: { asset: AssetSummary }) {
   );
 }
 
+export function StockRow({ sector, item }: { sector: string; item: StockItemSummary }) {
+  return (
+    <li>
+      <Link href={stockItemHref(sector, item.id)} className={ROW_LINK_CLASS}>
+        <span className="min-w-0 flex-1 space-y-0.5">
+          <span className="block truncate text-sm font-medium text-foreground">{item.name}</span>
+          <span className="block truncate text-xs text-muted-foreground">{[item.code, item.locationName, item.active ? null : "Desativado"].filter(Boolean).join(" · ") || "Sem código"}</span>
+          {item.warning && <span className="block text-xs text-warning">{item.warning}</span>}
+        </span>
+        <span className="shrink-0 text-sm text-foreground tabular-nums">
+          {item.quantity} <span className="text-xs text-muted-foreground">{item.unit}</span>
+        </span>
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+      </Link>
+    </li>
+  );
+}
+
 /** Aviso. "warning" só para o que pede ação de quem está olhando; o resto é neutro. */
 export function Notice({ tone = "neutral", children }: { tone?: "neutral" | "warning"; children: React.ReactNode }) {
   return (
@@ -59,40 +77,70 @@ export function Notice({ tone = "neutral", children }: { tone?: "neutral" | "war
   );
 }
 
-type TabKey = "home" | "assets" | "labels" | "read";
+export type TabKey = "home" | "assets" | "stock" | "labels" | "read" | "reports" | "manage";
 
-function ModuleTabs({ active, capabilities }: { active: TabKey; capabilities: Capabilities }) {
+/** O setor em que a pessoa está navegando, com o que ela pode nele (para as abas). */
+export type SectorNav = {
+  slug: string;
+  name: string;
+  capabilities: Capabilities;
+  features: SectorFeature[];
+  /** A pessoa atua em mais de um setor: as abas ganham o caminho de volta para a escolha. */
+  many: boolean;
+};
+
+function SectorTabs({ active, nav }: { active: TabKey; nav: SectorNav }) {
+  const can = nav.capabilities;
   const tabs: { key: TabKey; label: string; href: string; show: boolean }[] = [
-    { key: "home", label: "Início", href: HOME, show: true },
-    { key: "assets", label: "Equipamentos", href: ASSETS, show: capabilities.viewAssets },
-    { key: "labels", label: "Etiquetas", href: LABELS, show: capabilities.generateLabels },
-    { key: "read", label: "Ler etiqueta", href: READ, show: true },
+    { key: "home", label: "Início", href: sectorHref(nav.slug), show: true },
+    { key: "assets", label: "Equipamentos", href: assetsHref(nav.slug), show: can.viewAssets },
+    { key: "stock", label: "Estoque", href: stockHref(nav.slug), show: can.viewStock },
+    { key: "labels", label: "Etiquetas", href: labelsHref(nav.slug), show: can.generateLabels },
+    { key: "read", label: "Ler etiqueta", href: readHref(nav.slug), show: can.viewAssets && nav.features.includes("labels") },
+    { key: "reports", label: "Relatórios", href: reportHref(nav.slug), show: can.manageSector },
+    { key: "manage", label: "Gestão", href: manageHref(nav.slug), show: can.manageSector },
   ];
   return (
-    <nav aria-label="Patrimônio" className="flex gap-5 overflow-x-auto border-b text-sm">
-      {tabs
-        .filter((tab) => tab.show)
-        .map((tab) => (
-          <Link
-            key={tab.key}
-            href={tab.href}
-            aria-current={tab.key === active ? "page" : undefined}
-            className={cn(
-              "shrink-0 py-2.5 whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-              tab.key === active ? "font-medium text-foreground shadow-[inset_0_-2px_0_var(--color-primary)]" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {tab.label}
-          </Link>
-        ))}
-    </nav>
+    <div className="space-y-1">
+      <p className="text-xs text-muted-foreground">
+        {nav.name}
+        {nav.many && (
+          <>
+            {" · "}
+            <Link href={HOME} className="underline-offset-2 hover:underline">
+              trocar de setor
+            </Link>
+          </>
+        )}
+      </p>
+      <nav aria-label={`Patrimônio: ${nav.name}`} className="flex gap-5 overflow-x-auto border-b text-sm">
+        {tabs
+          .filter((tab) => tab.show)
+          .map((tab) => (
+            <Link
+              key={tab.key}
+              href={tab.href}
+              aria-current={tab.key === active ? "page" : undefined}
+              className={cn(
+                "shrink-0 py-2.5 whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                tab.key === active ? "font-medium text-foreground shadow-[inset_0_-2px_0_var(--color-primary)]" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {tab.label}
+            </Link>
+          ))}
+      </nav>
+    </div>
   );
 }
 
-/** Moldura de toda tela do plugin dentro da casca do portal: abas do módulo, "voltar", título e a ação da página. */
+/**
+ * Moldura de toda tela do plugin dentro da casca do portal: abas do setor, "voltar", título e a ação da página.
+ * `nav` nulo = tela que não é de um setor (a escolha de setor, uma etiqueta que a pessoa não pode abrir).
+ */
 export function Frame({
   tab,
-  capabilities,
+  nav,
   title,
   subtitle,
   back,
@@ -101,7 +149,7 @@ export function Frame({
   children,
 }: {
   tab: TabKey;
-  capabilities: Capabilities;
+  nav: SectorNav | null;
   title: string;
   subtitle?: React.ReactNode;
   back?: { href: string; label: string };
@@ -111,7 +159,7 @@ export function Frame({
 }) {
   return (
     <div className={cn("w-full space-y-6 pt-2 pb-8", width === "wide" ? "max-w-5xl" : width === "medium" ? "max-w-3xl" : "max-w-xl")}>
-      <ModuleTabs active={tab} capabilities={capabilities} />
+      {nav && <SectorTabs active={tab} nav={nav} />}
       <header className="space-y-4">
         {back && (
           <Link href={back.href} className="-my-1.5 inline-flex items-center gap-1.5 py-1.5 text-sm text-muted-foreground hover:text-foreground">
@@ -139,6 +187,16 @@ export function SectionTitle({ id, children, aside }: { id?: string; children: R
         {children}
       </h2>
       {aside && <span className="text-xs text-muted-foreground">{aside}</span>}
+    </div>
+  );
+}
+
+/** Uma linha "rótulo ... valor" de um cartão de dados (custos, relatório). */
+export function DataLine({ label, children, strong = false }: { label: string; children: React.ReactNode; strong?: boolean }) {
+  return (
+    <div className={cn("flex justify-between gap-3", strong && "border-t pt-2 font-medium")}>
+      <dt className={strong ? "text-foreground" : "text-muted-foreground"}>{label}</dt>
+      <dd className="text-foreground tabular-nums">{children}</dd>
     </div>
   );
 }

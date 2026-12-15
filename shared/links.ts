@@ -1,23 +1,33 @@
 import { ACTIVE_STATUSES, RETIRED, STATUS_LABEL, type AssetStatus } from "../contracts/types";
 import { labelPath } from "./rules/labels";
 
-// Endereços do plugin. Puro: servidor e navegador.
+// Endereços do plugin. Puro: servidor e navegador. Tudo que é de um setor fica em /patrimonio/<setor>/...
 
+/** Entrada: os setores em que a pessoa atua (com um setor só, vai direto para ele). */
 export const HOME = "/patrimonio";
-export const READ = "/patrimonio/ler";
-export const ASSETS = "/patrimonio/equipamentos";
-export const NEW_ASSET = "/patrimonio/equipamentos/novo";
-export const LABELS = "/patrimonio/etiquetas";
 export const ADMIN = "/admin/patrimonio";
 
-export const assetHref = (assetId: string) => `${ASSETS}/${assetId}`;
-export const interventionHref = (assetId: string) => `${ASSETS}/${assetId}/intervencao`;
-export const editAssetHref = (assetId: string) => `${ASSETS}/${assetId}/editar`;
-export const batchHref = (batchId: number) => `${LABELS}/${batchId}`;
-/** Folha de impressão: fora da casca do portal (/ext), para o papel sair só com as etiquetas. */
+const enc = encodeURIComponent;
+
+export const sectorHref = (sector: string) => `${HOME}/${enc(sector)}`;
+export const readHref = (sector: string) => `${sectorHref(sector)}/ler`;
+export const assetsHref = (sector: string) => `${sectorHref(sector)}/equipamentos`;
+export const newAssetHref = (sector: string, labelCode?: string | null) => `${assetsHref(sector)}/novo${labelCode ? `?etiqueta=${enc(labelCode)}` : ""}`;
+export const assetHref = (sector: string, assetId: string) => `${assetsHref(sector)}/${enc(assetId)}`;
+export const interventionHref = (sector: string, assetId: string) => `${assetHref(sector, assetId)}/intervencao`;
+export const editAssetHref = (sector: string, assetId: string) => `${assetHref(sector, assetId)}/editar`;
+export const stockHref = (sector: string) => `${sectorHref(sector)}/estoque`;
+export const newStockItemHref = (sector: string) => `${stockHref(sector)}/novo`;
+export const stockItemHref = (sector: string, itemId: string) => `${stockHref(sector)}/${enc(itemId)}`;
+export const editStockItemHref = (sector: string, itemId: string) => `${stockItemHref(sector, itemId)}/editar`;
+export const labelsHref = (sector: string) => `${sectorHref(sector)}/etiquetas`;
+export const batchHref = (sector: string, batchId: number) => `${labelsHref(sector)}/${batchId}`;
+/** Folha de impressão: fora da casca do portal (/ext), para o papel sair só com as etiquetas. O lote diz o setor. */
 export const batchPrintHref = (batchId: number) => `/ext/patrimonio/etiquetas/${batchId}`;
+export const reportHref = (sector: string) => `${sectorHref(sector)}/relatorios`;
+export const manageHref = (sector: string) => `${sectorHref(sector)}/gestao`;
+/** O endereço que vai no QR. Não tem setor: a etiqueta sabe de que setor é. */
 export const labelHref = (code: string) => labelPath(code);
-export const newAssetWithLabelHref = (code: string) => `${NEW_ASSET}?etiqueta=${encodeURIComponent(code)}`;
 
 /** Mesmo caminho com a consulta trocada (valores vazios saem). */
 export function withQuery(path: string, query: Record<string, string | undefined>): string {
@@ -36,15 +46,19 @@ const STATUS_SLUG: Record<AssetStatus, string> = {
   retired: "baixados",
 };
 
-export type AssetFilter = { key: string; label: string; status: AssetStatus | null; attention: boolean };
+export type AssetFilter = { key: string; label: string; status: AssetStatus | null; attention: boolean; loaned: boolean };
 
 export const ASSET_FILTERS: AssetFilter[] = [
-  { key: "todos", label: "Todos", status: null, attention: false },
-  { key: "atencao", label: "Pedem atenção", status: null, attention: true },
-  ...ACTIVE_STATUSES.map((status) => ({ key: STATUS_SLUG[status], label: STATUS_LABEL[status], status, attention: false })),
-  { key: STATUS_SLUG[RETIRED], label: "Baixados", status: RETIRED, attention: false },
+  { key: "todos", label: "Todos", status: null, attention: false, loaned: false },
+  { key: "atencao", label: "Pedem atenção", status: null, attention: true, loaned: false },
+  { key: "emprestados", label: "Emprestados", status: null, attention: false, loaned: true },
+  ...ACTIVE_STATUSES.map((status) => ({ key: STATUS_SLUG[status], label: STATUS_LABEL[status], status, attention: false, loaned: false })),
+  { key: STATUS_SLUG[RETIRED], label: "Baixados", status: RETIRED, attention: false, loaned: false },
 ];
 
 export function parseAssetFilter(value: string | undefined): AssetFilter {
   return ASSET_FILTERS.find((filter) => filter.key === value) ?? ASSET_FILTERS[0];
 }
+
+/** Períodos do relatório do setor, em dias (?dias=). */
+export const REPORT_PERIODS = [30, 90, 365] as const;

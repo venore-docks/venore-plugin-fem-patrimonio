@@ -9,7 +9,7 @@ import { linkLabelAction } from "../actions";
 import { FIELD_CLASS, Field } from "./fields";
 
 // Etiqueta livre num equipamento que já estava cadastrado sem etiqueta.
-export function LinkLabelForm({ labelCode, assets }: { labelCode: string; assets: { id: string; label: string }[] }) {
+export function LinkLabelForm({ sector, labelCode, assets }: { sector: string; labelCode: string; assets: { id: string; label: string }[] }) {
   const router = useRouter();
   const [assetId, setAssetId] = useState("");
   const [busy, startTransition] = useTransition();
@@ -23,7 +23,7 @@ export function LinkLabelForm({ labelCode, assets }: { labelCode: string; assets
         return;
       }
       toast.success("Etiqueta ligada ao equipamento.");
-      router.push(assetHref(result.data.assetId));
+      router.push(assetHref(sector, result.data.assetId));
       router.refresh();
     });
   }

@@ -1,10 +1,10 @@
 import "server-only";
-import { requireAccess } from "../../shared/access";
-import { PATRIMONIO_PERMISSIONS } from "../../shared/permissions";
+import { requireAssetSector } from "../../shared/asset-access";
 import { linkLabel, type LinkLabelResult } from "./service";
 
 export async function linkLabelHandler(input: { assetId?: unknown; labelCode?: unknown }): Promise<LinkLabelResult> {
-  const access = await requireAccess(PATRIMONIO_PERMISSIONS.assetsRegister);
+  const assetId = String(input.assetId ?? "");
+  const access = await requireAssetSector(assetId, "registerAssets");
   if (!access.success) return access;
-  return linkLabel(access.data, { assetId: String(input.assetId ?? ""), labelCode: input.labelCode });
+  return linkLabel(access.data, { assetId, labelCode: input.labelCode });
 }

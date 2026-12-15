@@ -59,6 +59,10 @@ export function describeEvent(data: AssetEventData, laborCents: number | null, v
       return { title: `Situação: ${STATUS_LABEL[data.from]} → ${STATUS_LABEL[data.to]}`, lines: [data.reason].filter(Boolean) };
     case "edited":
       return { title: "Cadastro corrigido", lines: data.changes.map((change) => changeLine(change, viewer.canSeeCosts)) };
+    case "lent":
+      return { title: `Emprestado para ${data.borrower}`, lines: [data.dueOn ? `Devolução combinada para ${formatDay(data.dueOn)}` : "Sem data de devolução", data.note].filter(Boolean) };
+    case "returned":
+      return { title: `Devolvido por ${data.borrower}`, lines: [data.note].filter(Boolean) };
     case "reversal":
       return { title: "Estorno", lines: [`Desfez: ${data.reversedTitle}, de ${formatWhen(data.reversedAt, now)}`, data.reason].filter(Boolean) };
   }

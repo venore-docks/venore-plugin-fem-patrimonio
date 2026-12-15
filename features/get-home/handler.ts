@@ -1,11 +1,9 @@
 import "server-only";
-import { getAccess } from "../../shared/access";
-import { failure } from "../../shared/results";
+import { requireSector } from "../../shared/access";
 import { getHome, type GetHomeResult } from "./service";
 
-export async function getHomeHandler(): Promise<GetHomeResult> {
-  const access = await getAccess();
+export async function getHomeHandler(sector: string): Promise<GetHomeResult> {
+  const access = await requireSector({ slug: sector });
   if (!access.success) return access;
-  if (!access.data.hasAny) return failure("FORBIDDEN", "Você não tem acesso ao Patrimônio.");
   return getHome(access.data);
 }

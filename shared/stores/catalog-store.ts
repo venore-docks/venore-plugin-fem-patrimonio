@@ -3,7 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@venore/plugin-sdk";
 import { assetCategories, locations } from "../../database/schema";
 
-// Locais e categorias (schema `patrimonio`). Sem regra de negócio: quem decide é o service.
+// Locais (da instituição toda) e categorias (de cada setor), no schema `patrimonio`. Sem regra de negócio.
 
 export type LocationRow = typeof locations.$inferSelect;
 export type CategoryRow = typeof assetCategories.$inferSelect;
@@ -26,8 +26,8 @@ export async function updateLocation(id: string, values: { name: string; area: s
   await db.update(locations).set(values).where(eq(locations.id, id));
 }
 
-export async function listCategories(): Promise<CategoryRow[]> {
-  return db.select().from(assetCategories).orderBy(asc(assetCategories.name));
+export async function listCategories(sectorId: string): Promise<CategoryRow[]> {
+  return db.select().from(assetCategories).where(eq(assetCategories.sectorId, sectorId)).orderBy(asc(assetCategories.name));
 }
 
 export async function findCategory(id: string): Promise<CategoryRow | null> {
@@ -35,7 +35,7 @@ export async function findCategory(id: string): Promise<CategoryRow | null> {
   return row ?? null;
 }
 
-export async function insertCategory(values: { name: string; tracksLampHours: boolean }): Promise<CategoryRow> {
+export async function insertCategory(values: { sectorId: string; name: string; tracksLampHours: boolean }): Promise<CategoryRow> {
   const [row] = await db.insert(assetCategories).values(values).returning();
   return row;
 }

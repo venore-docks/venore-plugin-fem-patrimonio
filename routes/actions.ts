@@ -4,15 +4,21 @@ import { isPluginActive, type OperationResult } from "@venore/plugin-sdk";
 import { changeAssetStatusHandler } from "../features/change-asset-status/handler";
 import { editAssetHandler, type EditAssetForm } from "../features/edit-asset/handler";
 import { generateLabelsHandler } from "../features/generate-labels/handler";
+import { lendAssetHandler, returnAssetHandler } from "../features/lend-asset/handler";
 import { linkLabelHandler } from "../features/link-label/handler";
 import { saveCategoryHandler, saveLocationHandler } from "../features/manage-catalog/handler";
+import { removeAgentHandler, saveAgentHandler } from "../features/manage-members/handler";
+import { addSectorAdminHandler, removeSectorAdminHandler, saveSectorHandler } from "../features/manage-sectors/handler";
 import { moveAssetHandler } from "../features/move-asset/handler";
+import { moveStockHandler, type StockMovementForm } from "../features/move-stock/handler";
 import { registerAssetHandler, type RegisterAssetForm } from "../features/register-asset/handler";
 import { registerInterventionHandler, type InterventionForm } from "../features/register-intervention/handler";
 import { reverseAssetEventHandler } from "../features/reverse-asset-event/handler";
+import { reverseStockMovementHandler } from "../features/reverse-stock-movement/handler";
+import { editStockItemHandler, registerStockItemHandler, type EditStockItemForm, type RegisterStockItemForm } from "../features/save-stock-item/handler";
 
-// Ações das telas do Patrimônio. Toda regra e autorização ficam no handler (requireAccess → authorizeActor); aqui só
-// o formato para o navegador. A tela chama router.refresh() depois.
+// Ações das telas do Patrimônio. Toda regra e autorização ficam no handler (requireSector / requirePlatformAdmin);
+// aqui só o formato para o navegador. A tela chama router.refresh() depois.
 export type PatrimonioActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
 async function run<T>(work: () => Promise<OperationResult<T>>): Promise<PatrimonioActionResult<T>> {
@@ -21,6 +27,9 @@ async function run<T>(work: () => Promise<OperationResult<T>>): Promise<Patrimon
   return result.success ? { ok: true, data: result.data } : { ok: false, error: result.error.message };
 }
 
+type Changed = PatrimonioActionResult<{ assetId: string; eventId: string }>;
+
+// Equipamentos
 export async function registerAssetAction(input: RegisterAssetForm): Promise<PatrimonioActionResult<{ assetId: string }>> {
   return run(() => registerAssetHandler(input));
 }
@@ -33,30 +42,77 @@ export async function linkLabelAction(input: { assetId: string; labelCode: strin
   return run(() => linkLabelHandler(input));
 }
 
-export async function registerInterventionAction(input: InterventionForm): Promise<PatrimonioActionResult<{ assetId: string; eventId: string }>> {
+export async function registerInterventionAction(input: InterventionForm): Promise<Changed> {
   return run(() => registerInterventionHandler(input));
 }
 
-export async function moveAssetAction(input: { assetId: string; locationId: string; reason: string }): Promise<PatrimonioActionResult<{ assetId: string; eventId: string }>> {
+export async function moveAssetAction(input: { assetId: string; locationId: string; reason: string }): Promise<Changed> {
   return run(() => moveAssetHandler(input));
 }
 
-export async function changeAssetStatusAction(input: { assetId: string; status: string; reason: string }): Promise<PatrimonioActionResult<{ assetId: string; eventId: string }>> {
+export async function changeAssetStatusAction(input: { assetId: string; status: string; reason: string }): Promise<Changed> {
   return run(() => changeAssetStatusHandler(input));
 }
 
-export async function reverseAssetEventAction(input: { eventId: string; reason?: string }): Promise<PatrimonioActionResult<{ assetId: string; eventId: string }>> {
+export async function lendAssetAction(input: { assetId: string; borrower: string; dueOn: string; note: string }): Promise<Changed> {
+  return run(() => lendAssetHandler(input));
+}
+
+export async function returnAssetAction(input: { assetId: string; note: string }): Promise<Changed> {
+  return run(() => returnAssetHandler(input));
+}
+
+export async function reverseAssetEventAction(input: { eventId: string; reason?: string }): Promise<Changed> {
   return run(() => reverseAssetEventHandler(input));
 }
 
-export async function generateLabelsAction(input: { quantity: string }): Promise<PatrimonioActionResult<{ batchId: number; codes: string[] }>> {
+export async function generateLabelsAction(input: { sector: string; quantity: string }): Promise<PatrimonioActionResult<{ batchId: number; codes: string[] }>> {
   return run(() => generateLabelsHandler(input));
 }
 
-export async function saveLocationAction(input: { id?: string; name: string; area: string; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
+// Estoque
+export async function registerStockItemAction(input: RegisterStockItemForm): Promise<PatrimonioActionResult<{ itemId: string }>> {
+  return run(() => registerStockItemHandler(input));
+}
+
+export async function editStockItemAction(input: EditStockItemForm): Promise<PatrimonioActionResult<{ itemId: string }>> {
+  return run(() => editStockItemHandler(input));
+}
+
+export async function moveStockAction(input: StockMovementForm): Promise<PatrimonioActionResult<{ itemId: string; movementId: string; balance: number }>> {
+  return run(() => moveStockHandler(input));
+}
+
+export async function reverseStockMovementAction(input: { movementId: string; reason?: string }): Promise<PatrimonioActionResult<{ itemId: string; movementId: string }>> {
+  return run(() => reverseStockMovementHandler(input));
+}
+
+// Gestão do setor (administrador do setor)
+export async function saveLocationAction(input: { sector: string; id?: string; name: string; area: string; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
   return run(() => saveLocationHandler(input));
 }
 
-export async function saveCategoryAction(input: { id?: string; name: string; tracksLampHours?: boolean; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
+export async function saveCategoryAction(input: { sector: string; id?: string; name: string; tracksLampHours?: boolean; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
   return run(() => saveCategoryHandler(input));
+}
+
+export async function saveAgentAction(input: { sector: string; email: string; grants: string[] }): Promise<PatrimonioActionResult<{ email: string }>> {
+  return run(() => saveAgentHandler(input));
+}
+
+export async function removeAgentAction(input: { sector: string; email: string }): Promise<PatrimonioActionResult<{ email: string }>> {
+  return run(() => removeAgentHandler(input));
+}
+
+// Administração do portal (/admin/patrimonio)
+export async function saveSectorAction(input: { id?: string; name: string; description: string; features: string[]; active?: boolean }): Promise<PatrimonioActionResult<{ id: string; slug: string }>> {
+  return run(() => saveSectorHandler(input));
+}
+
+export async function addSectorAdminAction(input: { sectorId: string; email: string }): Promise<PatrimonioActionResult<{ email: string }>> {
+  return run(() => addSectorAdminHandler(input));
+}
+
+export async function removeSectorAdminAction(input: { sectorId: string; email: string }): Promise<PatrimonioActionResult<{ email: string }>> {
+  return run(() => removeSectorAdminHandler(input));
 }

@@ -6,24 +6,18 @@ export const patrimonioManifest: PluginManifest = {
   manifestVersion: "1.0.0",
   key: "patrimonio",
   name: "Patrimônio",
-  version: "0.1.0",
+  version: "0.2.0",
   description:
-    "Patrimônio: cada equipamento tem uma etiqueta QR que abre a ficha dele, com local, situação e o histórico de intervenções. Quem atende lê a etiqueta no celular, registra o que fez e, se a etiqueta ainda é nova, cadastra o equipamento na hora. Nada se apaga: erros se desfazem com estorno.",
+    "Patrimônio por setor: a administração do portal cria os setores (Almoxarifado, Tecnologia, Editora...), escolhe os recursos de cada um e define quem os administra. Cada setor usa o que precisa: equipamentos com ficha e histórico, manutenção, empréstimos, estoque por quantidade, etiquetas QR, valores. O administrador do setor inclui os agentes, libera o que cada um faz e vê os relatórios. Nada se apaga: erros se desfazem com estorno.",
   compatibility: { coreVersion: ">=2.0.0 <3.0.0" },
   // Colabora: opcional (abrir chamado pela ficha e nota no chamado, a partir da 0.4, por importActivePluginBarrel).
   // O Colabora NÃO declara este plugin: as duas declarações formam um ciclo que bloqueia os dois.
   dependencies: [{ pluginKey: "colabora", type: "optional" }],
   // Banco próprio: schema Postgres `patrimonio`. O core aplica as migrations pendentes ao instalar e a cada build.
   migrationsPath: "./migrations",
-  permissions: [
-    { key: "patrimonio.ativos.ver", label: "Ver equipamentos e fichas" },
-    { key: "patrimonio.ativos.cadastrar", label: "Cadastrar e corrigir equipamentos" },
-    { key: "patrimonio.ativos.intervir", label: "Registrar intervenções em equipamentos" },
-    { key: "patrimonio.ativos.mover", label: "Mudar local e situação de equipamentos (inclui dar baixa)" },
-    { key: "patrimonio.custos.ver", label: "Ver e informar valores (compra e mão de obra)" },
-    { key: "patrimonio.etiquetas.gerar", label: "Gerar e imprimir lotes de etiquetas QR" },
-    { key: "patrimonio.settings.manage", label: "Administrar o Patrimônio (locais e categorias)" },
-  ],
+  // Uma permissão só no RBAC do core: abre /admin/patrimonio (criar setores e definir administradores). O acesso a
+  // /patrimonio NÃO vem daqui: vem do vínculo da pessoa com um setor (administrador ou agente), guardado no plugin.
+  permissions: [{ key: "patrimonio.settings.manage", label: "Administrar o Patrimônio (criar setores e definir quem os administra)" }],
   navigation: [
     {
       key: "patrimonio.admin",

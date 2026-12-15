@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button, Input, Textarea } from "@venore/plugin-sdk/ui";
 import { ACTIVE_STATUSES, STATUS_LABEL, type CategoryOption, type LocationOption } from "../../contracts/types";
-import { ASSETS, assetHref } from "../../shared/links";
+import { assetHref, assetsHref } from "../../shared/links";
 import { formatLabelCode } from "../../shared/rules/labels";
 import { editAssetAction, registerAssetAction } from "../actions";
 import { FIELD_CLASS, Field } from "./fields";
@@ -28,6 +28,8 @@ export type AssetFormValues = {
 };
 
 type Props = {
+  /** Endereço do setor. */
+  sector: string;
   categories: CategoryOption[];
   /** Só no cadastro: local e situação iniciais (depois, mudam pela ficha, com registro próprio). */
   locations: LocationOption[];
@@ -36,19 +38,21 @@ type Props = {
   editing?: { assetId: string; values: AssetFormValues; hasLabel: boolean };
   /** Cadastro a partir de uma etiqueta lida. */
   scannedLabel?: string | null;
+  /** O setor usa etiquetas: o formulário oferece o campo do código. */
+  askLabel?: boolean;
 };
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 // Cadastro e correção usam o mesmo formulário. Dá para preencher em pé, na sala, logo depois de colar a etiqueta.
-export function AssetForm({ categories, locations, canSeeCosts, editing, scannedLabel }: Props) {
+export function AssetForm({ sector, categories, locations, canSeeCosts, askLabel: labelsOn = true, editing, scannedLabel }: Props) {
   const router = useRouter();
   const [busy, startTransition] = useTransition();
   const [categoryId, setCategoryId] = useState(editing?.values.categoryId ?? "");
   const [error, setError] = useState<string | null>(null);
   const values = editing?.values;
   const tracksLampHours = categories.find((category) => category.id === categoryId)?.tracksLampHours ?? false;
-  const askLabel = !scannedLabel && !editing?.hasLabel;
+  const askLabel = labelsOn && !scannedLabel && !editing?.hasLabel;
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -72,13 +76,13 @@ export function AssetForm({ categories, locations, canSeeCosts, editing, scanned
     startTransition(async () => {
       const result = editing
         ? await editAssetAction({ ...fields, assetId: editing.assetId })
-        : await registerAssetAction({ ...fields, locationId: text(form, "locationId"), status: text(form, "status") });
+        : await registerAssetAction({ ...fields, sector, locationId: text(form, "locationId"), status: text(form, "status") });
       if (!result.ok) {
         setError(result.error);
         return;
       }
       toast.success(editing ? "Cadastro corrigido. A mudança ficou no histórico." : "Equipamento cadastrado.");
-      router.push(assetHref(result.data.assetId));
+      router.push(assetHref(sector, result.data.assetId));
       router.refresh();
     });
   }
@@ -182,7 +186,7 @@ export function AssetForm({ categories, locations, canSeeCosts, editing, scanned
         <Button type="submit" disabled={busy}>
           {busy ? "Salvando…" : editing ? "Salvar correção" : "Cadastrar"}
         </Button>
-        <Link href={editing ? assetHref(editing.assetId) : ASSETS} className="text-sm text-muted-foreground hover:underline">
+        <Link href={editing ? assetHref(sector, editing.assetId) : assetsHref(sector)} className="text-sm text-muted-foreground hover:underline">
           Cancelar
         </Link>
       </div>

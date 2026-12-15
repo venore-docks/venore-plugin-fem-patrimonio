@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { daysBetween, formatDay, formatWhen, todayIso } from "../dates";
-import { PATRIMONIO_PERMISSIONS } from "../permissions";
-import { assetWarnings, needsAttention, parseAssetFields, parseInitialStatus, planStatusChange, reversalPermission } from "./assets";
+import { capabilitiesFor, grantsFor, normalizeFeatures, normalizeGrants, sectorSlug } from "../features";
+import { assetWarnings, needsAttention, parseAssetFields, parseInitialStatus, planStatusChange, reversalCapability } from "./assets";
 import { assetCosts, describeEvent } from "./events";
 import { drawLabelCodes, formatLabelCode, isLabelCode, labelPath, labelProblem, normalizeLabelCode } from "./labels";
 import { centsToInput, formatCents, parseCents } from "./money";
@@ -24,9 +24,10 @@ describe("etiquetas", () => {
     expect(formatLabelCode("EVCDP3")).toBe("EVC-DP3");
     expect(formatLabelCode(null)).toBe("");
     expect(labelPath("EVCDP3")).toBe("/q/EVCDP3");
-    expect(labelProblem(null, "EVCDP3")).toBe("A etiqueta EVC-DP3 não existe.");
-    expect(labelProblem({ targetType: "asset" }, "EVCDP3")).toBe("A etiqueta EVC-DP3 já está em uso.");
-    expect(labelProblem({ targetType: null }, "EVCDP3")).toBeNull();
+    expect(labelProblem(null, "EVCDP3", "s1")).toBe("A etiqueta EVC-DP3 não existe.");
+    expect(labelProblem({ targetType: null, sectorId: "s2" }, "EVCDP3", "s1")).toBe("A etiqueta EVC-DP3 é de outro setor.");
+    expect(labelProblem({ targetType: "asset", sectorId: "s1" }, "EVCDP3", "s1")).toBe("A etiqueta EVC-DP3 já está em uso.");
+    expect(labelProblem({ targetType: null, sectorId: "s1" }, "EVCDP3", "s1")).toBeNull();
   });
 
   it("sorteia códigos diferentes entre si e dos que já existem", () => {
@@ -86,7 +87,7 @@ describe("dinheiro e campos", () => {
 });
 
 describe("equipamento", () => {
-  const base = { status: "in_use" as const, lampHours: null, lampLifeHours: null, warrantyUntil: null };
+  const base = { status: "in_use" as const, lampHours: null, lampLifeHours: null, warrantyUntil: null, loanedTo: null, loanDueOn: null };
 
   it("avisa lâmpada perto do fim e garantia vencendo; baixado não avisa", () => {
     expect(assetWarnings({ ...base, lampHours: 3150, lampLifeHours: 3500 }, "2026-12-14")).toEqual(["Lâmpada em 90% da vida útil (3150 de 3500 h)"]);
@@ -150,6 +151,8 @@ describe("equipamento", () => {
       status: "in_use" as const,
       lampHours: null,
       lampLifeHours: null,
+      loanedTo: null,
+      loanDueOn: null,
       notes: "",
     };
     expect(planStatusChange(asset, "in_use", "")).toMatchObject({ success: false, error: { message: 'O equipamento já está "Em uso".' } });
@@ -157,12 +160,52 @@ describe("equipamento", () => {
     expect(planStatusChange(asset, "out_of_use", "")).toMatchObject({ success: true, data: { patch: { status: "out_of_use" } } });
   });
 
-  it("cada tipo de registro tem a permissão que o desfaz", () => {
-    expect(reversalPermission({ type: "intervention", reversedByEventId: null })).toBe(PATRIMONIO_PERMISSIONS.assetsIntervene);
-    expect(reversalPermission({ type: "moved", reversedByEventId: null })).toBe(PATRIMONIO_PERMISSIONS.assetsMove);
-    expect(reversalPermission({ type: "status_changed", reversedByEventId: null })).toBe(PATRIMONIO_PERMISSIONS.assetsMove);
-    for (const type of ["registered", "edited", "reversal"] as const) expect(reversalPermission({ type, reversedByEventId: null })).toBeNull();
-    expect(reversalPermission({ type: "intervention", reversedByEventId: "e2" })).toBeNull();
+  it("cada tipo de registro tem a liberação que o desfaz", () => {
+    expect(reversalCapability({ type: "intervention", reversedByEventId: null })).toBe("intervene");
+    expect(reversalCapability({ type: "moved", reversedByEventId: null })).toBe("move");
+    expect(reversalCapability({ type: "status_changed", reversedByEventId: null })).toBe("move");
+    expect(reversalCapability({ type: "lent", reversedByEventId: null })).toBe("lend");
+    expect(reversalCapability({ type: "returned", reversedByEventId: null })).toBe("lend");
+    for (const type of ["registered", "edited", "reversal"] as const) expect(reversalCapability({ type, reversedByEventId: null })).toBeNull();
+    expect(reversalCapability({ type: "intervention", reversedByEventId: "e2" })).toBeNull();
+  });
+
+  it("empréstimo atrasado ou para hoje vira aviso", () => {
+    const lent = { status: "in_use" as const, lampHours: null, lampLifeHours: null, warrantyUntil: null, loanedTo: "Ana", loanDueOn: "2026-12-14" };
+    expect(assetWarnings(lent, "2026-12-13")).toEqual([]);
+    expect(assetWarnings(lent, "2026-12-14")).toEqual(["Devolução combinada para hoje (Ana)"]);
+    expect(assetWarnings(lent, "2026-12-15")).toEqual(["Devolução atrasada há 1 dia (Ana)"]);
+    expect(assetWarnings({ ...lent, loanDueOn: null }, "2027-01-01")).toEqual([]);
+  });
+});
+
+describe("recursos do setor e liberações", () => {
+  it("lê só os recursos que existem e liga o que cada um exige", () => {
+    expect(normalizeFeatures(["stock", "nada", 3, "stock"])).toEqual(["stock"]);
+    expect(normalizeFeatures("stock")).toEqual([]);
+    // Manutenção, empréstimo, lâmpada e etiqueta dependem de equipamentos: sem a base, saem.
+    expect(normalizeFeatures(["loans", "labels", "stock"])).toEqual(["stock"]);
+    expect(normalizeFeatures(["labels", "assets", "loans"])).toEqual(["assets", "loans", "labels"]);
+    expect(normalizeGrants(["costs", "register", "x"])).toEqual(["register", "costs"]);
+  });
+
+  it("as liberações oferecidas dependem dos recursos do setor", () => {
+    expect(grantsFor(["stock", "costs"])).toEqual(["register", "stock", "costs"]);
+    expect(grantsFor(["assets"])).toEqual(["register", "move"]);
+    expect(grantsFor(["assets", "maintenance", "loans", "labels"])).toEqual(["register", "intervene", "move", "lend", "labels"]);
+  });
+
+  it("administrador pode tudo que o setor tem; agente, o que foi liberado", () => {
+    expect(capabilitiesFor(["stock"], "admin", [])).toMatchObject({ viewStock: true, registerStock: true, moveStock: true, viewAssets: false, viewCosts: false, manageSector: true });
+    expect(capabilitiesFor(["assets", "maintenance", "costs"], "agent", ["intervene"])).toMatchObject({ viewAssets: true, intervene: true, registerAssets: false, move: false, viewCosts: false, manageSector: false });
+    // Liberação de um recurso que o setor não tem não vale nada.
+    expect(capabilitiesFor(["assets"], "agent", ["intervene", "lend", "costs", "labels"])).toMatchObject({ intervene: false, lend: false, viewCosts: false, generateLabels: false });
+  });
+
+  it("o endereço do setor sai do nome, sem acento nem símbolo", () => {
+    expect(sectorSlug("Tecnologia da Informação")).toBe("tecnologia-da-informacao");
+    expect(sectorSlug("  Editora & Gráfica (FEM) ")).toBe("editora-grafica-fem");
+    expect(sectorSlug("!!!")).toBe("");
   });
 });
 

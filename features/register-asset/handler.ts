@@ -1,10 +1,11 @@
 import "server-only";
-import { requireAccess } from "../../shared/access";
-import { PATRIMONIO_PERMISSIONS } from "../../shared/permissions";
+import { requireSector } from "../../shared/access";
 import { parseCents } from "../../shared/rules/money";
 import { registerAsset, type RegisterAssetResult } from "./service";
 
 export type RegisterAssetForm = {
+  /** Endereço do setor em que o equipamento entra. */
+  sector?: unknown;
   assetNumber?: unknown;
   categoryId?: unknown;
   brand?: unknown;
@@ -24,7 +25,7 @@ export type RegisterAssetForm = {
 };
 
 export async function registerAssetHandler(input: RegisterAssetForm): Promise<RegisterAssetResult> {
-  const access = await requireAccess(PATRIMONIO_PERMISSIONS.assetsRegister);
+  const access = await requireSector({ slug: String(input.sector ?? "") }, "registerAssets");
   if (!access.success) return access;
   const { purchasePrice, ...rest } = input;
   return registerAsset(access.data, { ...rest, purchasePriceCents: parseCents(purchasePrice) });

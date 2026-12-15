@@ -1,6 +1,5 @@
 import "server-only";
-import { requireAccess } from "../../shared/access";
-import { PATRIMONIO_PERMISSIONS } from "../../shared/permissions";
+import { requireAssetSector } from "../../shared/asset-access";
 import { parseCents } from "../../shared/rules/money";
 import { registerIntervention, type RegisterInterventionResult } from "./service";
 
@@ -15,9 +14,10 @@ export type InterventionForm = {
 };
 
 export async function registerInterventionHandler(input: InterventionForm): Promise<RegisterInterventionResult> {
-  const access = await requireAccess(PATRIMONIO_PERMISSIONS.assetsIntervene);
+  const assetId = String(input.assetId ?? "");
+  const access = await requireAssetSector(assetId, "intervene");
   if (!access.success) return access;
-  return registerIntervention(access.data, String(input.assetId ?? ""), {
+  return registerIntervention(access.data, assetId, {
     type: input.type,
     description: input.description,
     statusAfter: input.statusAfter,

@@ -1,24 +1,24 @@
 import "server-only";
 import type { OperationResult } from "@venore/plugin-sdk";
-import { requireAccess } from "../../shared/access";
-import { PATRIMONIO_PERMISSIONS } from "../../shared/permissions";
+import { requireSector } from "../../shared/access";
 import { getCatalog, saveCategory, saveLocation, type Catalog, type SaveCategoryInput, type SaveLocationInput } from "./service";
 
-// Ler os cadastros de apoio: quem vê ou cadastra equipamentos precisa deles nos formulários e filtros.
-export async function getCatalogHandler(): Promise<OperationResult<Catalog>> {
-  const access = await requireAccess([PATRIMONIO_PERMISSIONS.assetsView, PATRIMONIO_PERMISSIONS.assetsRegister, PATRIMONIO_PERMISSIONS.settingsManage]);
+// Ler os cadastros de apoio: todo mundo do setor precisa deles nos formulários e filtros.
+export async function getCatalogHandler(sector: string): Promise<OperationResult<Catalog>> {
+  const access = await requireSector({ slug: sector });
   if (!access.success) return access;
-  return getCatalog();
+  return getCatalog(access.data);
 }
 
-export async function saveLocationHandler(input: SaveLocationInput): Promise<OperationResult<{ id: string }>> {
-  const access = await requireAccess(PATRIMONIO_PERMISSIONS.settingsManage);
+// Os locais são da instituição toda: qualquer administrador de setor os cadastra e corrige.
+export async function saveLocationHandler(input: SaveLocationInput & { sector?: unknown }): Promise<OperationResult<{ id: string }>> {
+  const access = await requireSector({ slug: String(input.sector ?? "") }, "manageSector");
   if (!access.success) return access;
   return saveLocation({ ...input, id: input.id ? String(input.id) : null });
 }
 
-export async function saveCategoryHandler(input: SaveCategoryInput): Promise<OperationResult<{ id: string }>> {
-  const access = await requireAccess(PATRIMONIO_PERMISSIONS.settingsManage);
+export async function saveCategoryHandler(input: SaveCategoryInput & { sector?: unknown }): Promise<OperationResult<{ id: string }>> {
+  const access = await requireSector({ slug: String(input.sector ?? "") }, "manageSector");
   if (!access.success) return access;
-  return saveCategory({ ...input, id: input.id ? String(input.id) : null });
+  return saveCategory(access.data, { ...input, id: input.id ? String(input.id) : null });
 }

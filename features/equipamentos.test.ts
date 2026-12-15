@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OperationResult } from "@venore/plugin-sdk";
 import { parseAssetFilter } from "../shared/links";
-import { ROLES, accessFor, createWorld, type World } from "../tests/support/fake-world";
+import type { Access, SectorAccess } from "../shared/sector-access";
+import { STOCK_FEATURES, TECH_FEATURES, createWorld, type World } from "../tests/support/fake-world";
 import { changeAssetStatus } from "./change-asset-status/service";
 import { editAsset } from "./edit-asset/service";
 import { generateLabels } from "./generate-labels/service";
@@ -14,7 +15,8 @@ import { registerIntervention } from "./register-intervention/service";
 import { resolveLabel } from "./resolve-label/service";
 import { reverseAssetEvent } from "./reverse-asset-event/service";
 
-// Os cenários do desenho do plugin (fase 0.1), rodando os casos de uso de verdade sobre um banco em memória.
+// Os cenários de equipamentos e etiquetas, rodando os casos de uso de verdade sobre um banco em memória. Os de setores,
+// empréstimo e estoque ficam em setores.test.ts.
 
 const current = vi.hoisted(() => ({ world: null as unknown }));
 const world = () => current.world as World;
@@ -24,18 +26,23 @@ vi.mock("../shared/stores/unit-of-work", () => ({
 }));
 vi.mock("../shared/stores/asset-store", () => ({
   findAssetRecord: (assetId: string) => world().findAssetRecord(assetId),
-  listAssetRecords: () => world().listAssetRecords(),
-  listUnlabeledAssetRecords: () => world().listUnlabeledAssetRecords(),
+  listAssetRecords: (sectorId: string) => world().listAssetRecords(sectorId),
+  listUnlabeledAssetRecords: (sectorId: string) => world().listUnlabeledAssetRecords(sectorId),
   listAssetEvents: (assetId: string) => world().listAssetEvents(assetId),
+}));
+vi.mock("../shared/stores/sector-store", () => ({
+  findSector: (id: string) => world().findSector(id),
 }));
 vi.mock("../shared/stores/label-store", () => ({
   findLabel: (code: string) => world().findLabel(code),
 }));
 
-const technician = accessFor(ROLES.technician);
-const manager = accessFor(ROLES.manager, { email: "gestor@escola.test", name: "Gestora" });
-const reader = accessFor(ROLES.reader);
-const outsider = accessFor(ROLES.outsider);
+// Quem é quem: a TI tem um agente com tudo liberado menos valores (technician), a administradora do setor (manager) e
+// um agente só de consulta (reader). O almoxarife (outsider) atua só no Almoxarifado.
+let technician: SectorAccess;
+let manager: SectorAccess;
+let reader: SectorAccess;
+let outsider: Access;
 
 function unwrap<T>(result: OperationResult<T>): T {
   if (!result.success) throw new Error(`Esperava sucesso, veio: ${result.error.code} ${result.error.message}`);
@@ -54,6 +61,12 @@ let notebook: { id: string };
 
 beforeEach(() => {
   current.world = createWorld();
+  const ti = world().addSector("Tecnologia", TECH_FEATURES, "tecnologia");
+  const almoxarifado = world().addSector("Almoxarifado", STOCK_FEATURES, "almoxarifado");
+  technician = world().access(ti, "agent", ["register", "intervene", "move", "lend", "labels"]);
+  manager = world().access(ti, "admin", [], { email: "gestor@escola.test", name: "Gestora" });
+  reader = world().access(ti, "agent");
+  outsider = world().portal(world().access(almoxarifado, "admin", [], { email: "almoxarife@escola.test", name: "Almoxarife" }));
   sala101 = world().addLocation("Sala 101");
   oficina = world().addLocation("Oficina da TI");
   projetor = world().addCategory("Projetor", { tracksLampHours: true });
@@ -71,33 +84,33 @@ async function registerProjector(overrides: Record<string, unknown> = {}): Promi
 describe("etiqueta lida no equipamento", () => {
   it("etiqueta livre leva ao cadastro; depois de cadastrado, a mesma etiqueta abre a ficha", async () => {
     world().addLabel("EVCDP3");
-    expect(unwrap(await resolveLabel(technician, "evc-dp3"))).toMatchObject({ kind: "free", code: "EVCDP3", canRegister: true, unlabeled: [] });
+    expect(unwrap(await resolveLabel(world().portal(technician), "evc-dp3"))).toMatchObject({ kind: "free", code: "EVCDP3", canRegister: true, unlabeled: [] });
 
     const assetId = await registerProjector({ labelCode: "evc-dp3" });
 
-    expect(unwrap(await resolveLabel(technician, "EVCDP3"))).toEqual({ kind: "asset", code: "EVCDP3", assetId });
+    expect(unwrap(await resolveLabel(world().portal(technician), "EVCDP3"))).toEqual({ kind: "asset", code: "EVCDP3", assetId, sectorSlug: "tecnologia" });
     expect(world().asset(assetId)).toMatchObject({ assetNumber: "PAT-0702", labelCode: "EVCDP3", status: "in_use", lampHours: 100 });
     expect(world().label("EVCDP3")).toMatchObject({ targetType: "asset", targetId: assetId });
     expect(world().eventsOf(assetId).map((event) => event.type)).toEqual(["registered"]);
   });
 
   it("código que o Patrimônio não gerou: não encontrada", async () => {
-    expect(unwrap(await resolveLabel(technician, "PAT-0702"))).toEqual({ kind: "not_found", code: "PAT0702" });
-    expect(unwrap(await resolveLabel(technician, "EVCDP3"))).toEqual({ kind: "not_found", code: "EVCDP3" });
+    expect(unwrap(await resolveLabel(world().portal(technician), "PAT-0702"))).toEqual({ kind: "not_found", code: "PAT0702" });
+    expect(unwrap(await resolveLabel(world().portal(technician), "EVCDP3"))).toEqual({ kind: "not_found", code: "EVCDP3" });
   });
 
-  it("quem não vê equipamentos só fica sabendo que a etiqueta é de outro setor", async () => {
+  it("quem não atua no setor só fica sabendo de que setor é a etiqueta", async () => {
     world().addLabel("EVCDP3");
     const assetId = await registerProjector({ labelCode: "EVCDP3" });
     const seen = unwrap(await resolveLabel(outsider, "EVCDP3"));
-    expect(seen).toEqual({ kind: "other_sector", code: "EVCDP3", what: "um equipamento", owner: "a TI" });
+    expect(seen).toEqual({ kind: "other_sector", code: "EVCDP3", sectorName: "Tecnologia" });
     expect(JSON.stringify(seen)).not.toContain(assetId);
   });
 
   it("etiqueta livre lida por quem não cadastra: não oferece cadastro nem lista equipamentos", async () => {
     world().addLabel("EVCDP3");
     await registerProjector();
-    expect(unwrap(await resolveLabel(reader, "EVCDP3"))).toMatchObject({ kind: "free", canRegister: false, unlabeled: [] });
+    expect(unwrap(await resolveLabel(world().portal(reader), "EVCDP3"))).toMatchObject({ kind: "free", canRegister: false, unlabeled: [] });
   });
 
   it("uma etiqueta identifica um equipamento só", async () => {
@@ -117,7 +130,7 @@ describe("etiqueta lida no equipamento", () => {
     world().addLabel("EVCDP3");
     world().addLabel("FGHJKM");
     const assetId = await registerProjector();
-    expect(unwrap(await resolveLabel(technician, "EVCDP3"))).toMatchObject({ kind: "free", unlabeled: [{ id: assetId, label: "PAT-0702 · Projetor Epson PowerLite X49 · Sala 101" }] });
+    expect(unwrap(await resolveLabel(world().portal(technician), "EVCDP3"))).toMatchObject({ kind: "free", unlabeled: [{ id: assetId, label: "PAT-0702 · Projetor Epson PowerLite X49 · Sala 101" }] });
 
     unwrap(await linkLabel(technician, { assetId, labelCode: "EVCDP3" }));
     expect(world().asset(assetId).labelCode).toBe("EVCDP3");
@@ -282,10 +295,10 @@ describe("local e situação", () => {
     expect(failureOf(await changeAssetStatus(technician, { assetId, status: "retired", reason: " " })).message).toBe("Para dar baixa, informe o motivo.");
     const retired = unwrap(await changeAssetStatus(technician, { assetId, status: "retired", reason: "Sem conserto; laudo 12/2026" }));
 
-    const everyday = unwrap(await listAssets({ search: "", locationId: "", filter: parseAssetFilter(undefined) }));
+    const everyday = unwrap(await listAssets(technician, { search: "", locationId: "", filter: parseAssetFilter(undefined) }));
     expect(everyday).toMatchObject({ total: 1, matched: 1, retiredCount: 1 });
     expect(everyday.items.map((item) => item.assetNumber)).toEqual(["PAT-0900"]);
-    const retiredList = unwrap(await listAssets({ search: "", locationId: "", filter: parseAssetFilter("baixados") }));
+    const retiredList = unwrap(await listAssets(technician, { search: "", locationId: "", filter: parseAssetFilter("baixados") }));
     expect(retiredList.items.map((item) => item.assetNumber)).toEqual(["PAT-0702"]);
     expect(unwrap(await getAsset(technician, assetId)).status).toBe("retired");
 
@@ -301,18 +314,18 @@ describe("local e situação", () => {
     const second = unwrap(await registerAsset(technician, projectorForm({ assetNumber: "PAT-0900", categoryId: notebook.id, brand: "Dell", model: "Latitude", locationId: oficina.id }))).assetId;
     unwrap(await changeAssetStatus(technician, { assetId: second, status: "waiting_part", reason: "" }));
 
-    const search = async (text: string) => unwrap(await listAssets({ search: text, locationId: "", filter: parseAssetFilter(undefined) })).items.map((item) => item.assetNumber);
+    const search = async (text: string) => unwrap(await listAssets(technician, { search: text, locationId: "", filter: parseAssetFilter(undefined) })).items.map((item) => item.assetNumber);
     expect(await search("powerlite")).toEqual(["PAT-0702"]);
     expect(await search("OFICINA dell")).toEqual(["PAT-0900"]);
     expect(await search("evcdp3")).toEqual(["PAT-0702"]);
     expect(await search("nada disso")).toEqual([]);
 
-    const attention = unwrap(await listAssets({ search: "", locationId: "", filter: parseAssetFilter("atencao") }));
+    const attention = unwrap(await listAssets(technician, { search: "", locationId: "", filter: parseAssetFilter("atencao") }));
     expect(attention.items).toEqual([
       expect.objectContaining({ assetNumber: "PAT-0702", warnings: ["Lâmpada em 94% da vida útil (3300 de 3500 h)"] }),
       expect.objectContaining({ assetNumber: "PAT-0900", status: "waiting_part", warnings: [] }),
     ]);
-    expect(unwrap(await listAssets({ search: "", locationId: oficina.id, filter: parseAssetFilter(undefined) })).items).toHaveLength(1);
+    expect(unwrap(await listAssets(technician, { search: "", locationId: oficina.id, filter: parseAssetFilter(undefined) })).items).toHaveLength(1);
   });
 });
 
@@ -325,7 +338,7 @@ describe("lote de etiquetas", () => {
   it("gera códigos novos, diferentes entre si, todos livres", async () => {
     let seed = 7;
     const random = (max: number) => (seed = (seed * 31 + 11) % 9973) % max;
-    const batch = unwrap(await generateLabels(technician.viewer, "24", random));
+    const batch = unwrap(await generateLabels(technician, "24", random));
     expect(batch.batchId).toBe(1);
     expect(new Set(batch.codes).size).toBe(24);
     expect(batch.codes.every((code) => /^[ACDEFGHJKMNPQRTUVWXY3479]{6}$/.test(code))).toBe(true);
@@ -336,12 +349,12 @@ describe("lote de etiquetas", () => {
     world().addLabel("AAAAAA");
     // Primeiro sorteio dá AAAAAA (já existe); o segundo dá CCCCCC.
     const random = sequence([0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
-    expect(unwrap(await generateLabels(technician.viewer, 1, random)).codes).toEqual(["CCCCCC"]);
+    expect(unwrap(await generateLabels(technician, 1, random)).codes).toEqual(["CCCCCC"]);
   });
 
   it("recusa quantidade fora da faixa", async () => {
     for (const quantity of ["", "0", "61", "dez", "2.5"]) {
-      expect(failureOf(await generateLabels(technician.viewer, quantity, () => 0)).message).toBe("Entre 1 e 60 etiquetas por lote.");
+      expect(failureOf(await generateLabels(technician, quantity, () => 0)).message).toBe("Entre 1 e 60 etiquetas por lote.");
     }
     expect(world().labels).toHaveLength(0);
   });

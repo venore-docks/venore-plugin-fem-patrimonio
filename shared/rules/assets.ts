@@ -12,8 +12,8 @@ import {
   type AssetStatus,
   type FieldChange,
 } from "../../contracts/types";
-import { daysBetween } from "../dates";
-import { PATRIMONIO_PERMISSIONS, type PatrimonioPermission } from "../permissions";
+import { daysBetween, formatDay } from "../dates";
+import type { Capability } from "../features";
 import { failure, ok } from "../results";
 import { describeEvent } from "./events";
 import { cleanLongText, cleanText, parseInteger, parseIsoDay } from "./text";
@@ -27,10 +27,17 @@ export function assetDisplayName(asset: { categoryName: string; brand: string; m
   return `${asset.categoryName} ${asset.brand} ${asset.model}`.replace(/\s+/g, " ").trim();
 }
 
-/** Avisos que pedem ação: lâmpada perto do fim e garantia vencendo. `today` = AAAA-MM-DD. */
-export function assetWarnings(asset: Pick<AssetState, "lampHours" | "lampLifeHours" | "warrantyUntil" | "status">, today: string): string[] {
+type Watched = Pick<AssetState, "lampHours" | "lampLifeHours" | "warrantyUntil" | "status" | "loanedTo" | "loanDueOn">;
+
+/** Avisos que pedem ação: empréstimo atrasado, lâmpada perto do fim e garantia vencendo. `today` = AAAA-MM-DD. */
+export function assetWarnings(asset: Watched, today: string): string[] {
   if (asset.status === RETIRED) return [];
   const warnings: string[] = [];
+  if (asset.loanedTo && asset.loanDueOn) {
+    const late = daysBetween(asset.loanDueOn, today);
+    if (late > 0) warnings.push(`Devolução atrasada há ${late} ${late === 1 ? "dia" : "dias"} (${asset.loanedTo})`);
+    else if (late === 0) warnings.push(`Devolução combinada para hoje (${asset.loanedTo})`);
+  }
   if (asset.lampHours !== null && asset.lampLifeHours !== null && asset.lampLifeHours > 0) {
     const percent = Math.round((asset.lampHours / asset.lampLifeHours) * 100);
     if (percent >= 90) warnings.push(`Lâmpada em ${percent}% da vida útil (${asset.lampHours} de ${asset.lampLifeHours} h)`);
@@ -43,7 +50,7 @@ export function assetWarnings(asset: Pick<AssetState, "lampHours" | "lampLifeHou
 }
 
 /** Parado, em conserto ou com aviso. Equipamento baixado não pede atenção. */
-export function needsAttention(asset: Pick<AssetState, "lampHours" | "lampLifeHours" | "warrantyUntil" | "status">, today: string): boolean {
+export function needsAttention(asset: Watched, today: string): boolean {
   if (asset.status === RETIRED) return false;
   return asset.status !== "in_use" || assetWarnings(asset, today).length > 0;
 }
@@ -223,26 +230,61 @@ export function planStatusChange(asset: AssetState, status: unknown, reason: unk
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Empréstimo
+
+export type LoanInput = { borrower?: unknown; dueOn?: unknown; note?: unknown };
+
+/** Emprestar: com quem fica e, se combinado, até que dia. `today` = AAAA-MM-DD. */
+export function planLoan(asset: AssetState, input: LoanInput, today: string): OperationResult<AssetPlan> {
+  if (asset.status === RETIRED) return failure("RETIRED", "Este equipamento foi baixado e não pode ser emprestado.");
+  if (asset.loanedTo) return failure("ALREADY_LENT", `Este equipamento já está emprestado para ${asset.loanedTo}. Registre a devolução antes.`);
+  const borrower = cleanText(input.borrower, 80);
+  if (borrower.length < 2) return failure("VALIDATION", "Informe para quem o equipamento foi emprestado.");
+  const dueOn = parseIsoDay(input.dueOn);
+  if (dueOn === undefined) return failure("VALIDATION", "Data de devolução inválida.");
+  if (dueOn !== null && dueOn < today) return failure("VALIDATION", "A devolução não pode ser combinada para um dia que já passou.");
+  return ok({
+    patch: { loanedTo: borrower, loanDueOn: dueOn },
+    event: { type: "lent", laborCents: null, data: { kind: "lent", borrower, dueOn, note: cleanText(input.note, 200) } },
+  });
+}
+
+export function planReturn(asset: AssetState, note: unknown): OperationResult<AssetPlan> {
+  if (!asset.loanedTo) return failure("NOT_LENT", "Este equipamento não está emprestado.");
+  return ok({
+    patch: { loanedTo: null, loanDueOn: null },
+    event: { type: "returned", laborCents: null, data: { kind: "returned", borrower: asset.loanedTo, dueOn: asset.loanDueOn, note: cleanText(note, 200) } },
+  });
+}
+
+/** "Emprestado para Ana até 10/12/2026". */
+export function loanText(asset: Pick<AssetState, "loanedTo" | "loanDueOn">): string | null {
+  if (!asset.loanedTo) return null;
+  return asset.loanDueOn ? `${asset.loanedTo}, até ${formatDay(asset.loanDueOn)}` : `${asset.loanedTo}, sem data de devolução`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Estorno
 
-/** Permissão que desfaz o registro; null = este tipo não se estorna (ou já foi estornado). */
-export function reversalPermission(event: Pick<AssetEventState, "type" | "reversedByEventId">): PatrimonioPermission | null {
+/** Capacidade que desfaz o registro; null = este tipo não se estorna (ou já foi estornado). */
+export function reversalCapability(event: Pick<AssetEventState, "type" | "reversedByEventId">): Capability | null {
   if (event.reversedByEventId) return null;
-  if (event.type === "intervention") return PATRIMONIO_PERMISSIONS.assetsIntervene;
-  if (event.type === "moved" || event.type === "status_changed") return PATRIMONIO_PERMISSIONS.assetsMove;
+  if (event.type === "intervention") return "intervene";
+  if (event.type === "moved" || event.type === "status_changed") return "move";
+  if (event.type === "lent" || event.type === "returned") return "lend";
   return null;
 }
 
 /**
- * Desfaz um registro com outro registro. Local e situação só voltam se nada mudou depois; numa intervenção, cada
- * efeito (situação, horas de lâmpada) volta se ainda está como ela deixou.
+ * Desfaz um registro com outro registro. Local, situação e empréstimo só voltam se nada mudou depois; numa
+ * intervenção, cada efeito (situação, horas de lâmpada) volta se ainda está como ela deixou.
  */
-export function planReversal(asset: AssetState, event: AssetEventState, reason: unknown, can: (permission: PatrimonioPermission) => boolean): OperationResult<AssetPlan> {
+export function planReversal(asset: AssetState, event: AssetEventState, reason: unknown, can: (capability: Capability) => boolean): OperationResult<AssetPlan> {
   if (event.assetId !== asset.id) return failure("NOT_FOUND", "Registro não encontrado.");
   if (event.reversedByEventId) return failure("ALREADY_REVERSED", "Este registro já foi estornado.");
-  const permission = reversalPermission(event);
-  if (!permission) return failure("NOT_REVERSIBLE", "Este tipo de registro não se estorna.");
-  if (!can(permission)) return failure("FORBIDDEN", "Você não tem permissão para estornar este registro.");
+  const capability = reversalCapability(event);
+  if (!capability) return failure("NOT_REVERSIBLE", "Este tipo de registro não se estorna.");
+  if (!can(capability)) return failure("FORBIDDEN", "Você não tem liberação para estornar este registro.");
 
   const data = event.data;
   const patch: AssetPlan["patch"] = {};
@@ -255,6 +297,14 @@ export function planReversal(asset: AssetState, event: AssetEventState, reason: 
   } else if (data.kind === "intervention") {
     if (asset.status === data.statusAfter) patch.status = data.statusBefore;
     if (data.lampHoursAfter !== null && asset.lampHours === data.lampHoursAfter) patch.lampHours = data.lampHoursBefore;
+  } else if (data.kind === "lent") {
+    if (asset.loanedTo !== data.borrower) return failure("CHANGED_SINCE", "Este empréstimo já foi devolvido. O estorno não se aplica mais.");
+    patch.loanedTo = null;
+    patch.loanDueOn = null;
+  } else if (data.kind === "returned") {
+    if (asset.loanedTo) return failure("CHANGED_SINCE", "O equipamento já foi emprestado de novo depois disso.");
+    patch.loanedTo = data.borrower;
+    patch.loanDueOn = data.dueOn;
   }
 
   return ok({

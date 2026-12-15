@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.2.0
+
+O Patrimônio passa a ser **por setor**.
+
+- **`/admin/patrimonio` só cria setores**: nome, recursos (Equipamentos, Manutenção, Empréstimos, Horas de lâmpada,
+  Etiquetas QR, Estoque, Valores) e os administradores de cada um (vários por setor). Locais e categorias saíram daqui.
+- **Acesso pelo vínculo com o setor**, não pelo RBAC: só entra em `/patrimonio` quem é administrador ou agente de
+  algum setor. No RBAC do core ficou uma permissão só, `patrimonio.settings.manage` (abre `/admin/patrimonio`). As
+  permissões `patrimonio.ativos.*`, `patrimonio.custos.ver` e `patrimonio.etiquetas.gerar` deixaram de existir.
+- **Administrador do setor**: inclui agentes pelo e-mail, libera o que cada um faz, cuida das categorias do setor e dos
+  locais (lista única da instituição) e vê os relatórios.
+- **Endereços com o setor**: `/patrimonio/:setor/...`. `/patrimonio` lista os setores da pessoa. `/q/:codigo` não
+  mudou: as etiquetas já impressas continuam valendo.
+- **Empréstimos** (novo): emprestar com prazo, devolução, aviso de atraso, filtro "Emprestados"; não se dá baixa em
+  equipamento emprestado. Estornáveis.
+- **Estoque** (novo): itens por quantidade, com entrada, saída, ajuste de contagem, estoque mínimo, último custo e
+  estorno. Serve ao almoxarifado e às tiragens da editora.
+- **Relatórios** (novo, só o administrador do setor): situação de hoje e o que aconteceu em 30, 90 ou 365 dias.
+- **Etiquetas**: o lote é do setor que o gerou; a etiqueta só identifica equipamento desse setor.
+- Banco: migration `0001_setores` (`sectors`, `sector_members`, `stock_items`, `stock_movements`; `sector_id` em
+  categorias, equipamentos e lotes). O que existia na 0.1.0 vai para um setor "Tecnologia" **sem administrador**:
+  depois de atualizar, inclua os administradores em `/admin/patrimonio`.
+
 ## v0.1.0
 
 Primeira versão: módulo **Equipamentos**.

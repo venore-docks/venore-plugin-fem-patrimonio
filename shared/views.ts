@@ -1,5 +1,6 @@
-import type { AssetEventState, AssetState, AssetSummary } from "../contracts/types";
+import type { AssetEventState, AssetState, AssetSummary, StockItemSummary } from "../contracts/types";
 import { assetDisplayName, assetWarnings } from "./rules/assets";
+import { stockWarning } from "./rules/stock";
 
 // Conversões entre a linha do banco e o que as regras e a tela usam. Puro (recebe a linha por tipo estrutural).
 
@@ -22,6 +23,8 @@ export function toAssetState(row: AssetState): AssetState {
     status: row.status,
     lampHours: row.lampHours,
     lampLifeHours: row.lampLifeHours,
+    loanedTo: row.loanedTo,
+    loanDueOn: row.loanDueOn,
     notes: row.notes,
   };
 }
@@ -40,4 +43,20 @@ export function toSummary(record: AssetLike, today: string): AssetSummary {
 /** O registro do histórico como as regras o leem (a linha do banco guarda a data como Date). */
 export function toEventState(row: Omit<AssetEventState, "occurredAt"> & { occurredAt: Date }): AssetEventState {
   return { id: row.id, assetId: row.assetId, type: row.type, data: row.data, laborCents: row.laborCents, occurredAt: row.occurredAt.toISOString(), reversedByEventId: row.reversedByEventId };
+}
+
+type StockLike = { id: string; code: string; name: string; unit: string; quantity: number; minQuantity: number; active: boolean; locationName: string | null };
+
+export function toStockSummary(record: StockLike): StockItemSummary {
+  return {
+    id: record.id,
+    code: record.code,
+    name: record.name,
+    unit: record.unit,
+    quantity: record.quantity,
+    minQuantity: record.minQuantity,
+    locationName: record.locationName,
+    active: record.active,
+    warning: stockWarning(record),
+  };
 }

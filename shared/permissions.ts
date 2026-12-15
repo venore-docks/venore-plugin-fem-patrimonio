@@ -1,17 +1,9 @@
-// Permissões do plugin (declaradas no manifest.ts). Puro: servidor e navegador.
+// A única permissão do plugin no RBAC do core (declarada no manifest.ts). Puro: servidor e navegador.
 //
-// Os papéis (TI, Gestor geral...) são papéis personalizados montados em /admin/rbac com um subconjunto destas chaves.
-// As permissões do almoxarifado (patrimonio.almox.*) entram junto com o módulo, na versão 0.2.
+// Ela abre /admin/patrimonio, que só cria setores, escolhe os recursos de cada um e define os administradores. O que
+// cada pessoa faz em /patrimonio NÃO vem do RBAC: vem do vínculo com o setor (shared/access.ts, shared/features.ts).
 export const PATRIMONIO_PERMISSIONS = {
-  assetsView: "patrimonio.ativos.ver",
-  assetsRegister: "patrimonio.ativos.cadastrar",
-  assetsIntervene: "patrimonio.ativos.intervir",
-  assetsMove: "patrimonio.ativos.mover",
-  costsView: "patrimonio.custos.ver",
-  labelsGenerate: "patrimonio.etiquetas.gerar",
   settingsManage: "patrimonio.settings.manage",
 } as const;
 
 export type PatrimonioPermission = (typeof PATRIMONIO_PERMISSIONS)[keyof typeof PATRIMONIO_PERMISSIONS];
-
-export const ALL_PATRIMONIO_PERMISSIONS: readonly PatrimonioPermission[] = Object.values(PATRIMONIO_PERMISSIONS);

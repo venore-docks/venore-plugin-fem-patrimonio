@@ -1,6 +1,7 @@
 import "server-only";
 import type { OperationResult } from "@venore/plugin-sdk";
 import { RETIRED, type AssetSummary } from "../../contracts/types";
+import type { SectorAccess } from "../../shared/sector-access";
 import { todayIso } from "../../shared/dates";
 import type { AssetFilter } from "../../shared/links";
 import { ok } from "../../shared/results";
@@ -25,14 +26,14 @@ export type ListAssetsResult = OperationResult<AssetList>;
 
 function matchesSearch(record: AssetRecord, search: string): boolean {
   if (!search) return true;
-  const haystack = normalizeForSearch(`${record.assetNumber} ${assetDisplayName(record)} ${record.serial} ${record.custodianName} ${record.locationName} ${record.labelCode ?? ""}`);
+  const haystack = normalizeForSearch(`${record.assetNumber} ${assetDisplayName(record)} ${record.serial} ${record.custodianName} ${record.locationName} ${record.labelCode ?? ""} ${record.loanedTo ?? ""}`);
   return search.split(/\s+/).every((word) => haystack.includes(word));
 }
 
 // Lista com busca (sem acento, por patrimônio, modelo, série, responsável, local e etiqueta), local e filtro.
-// "Todos" e "Pedem atenção" não incluem os baixados; eles têm filtro próprio.
-export async function listAssets(input: { search: string; locationId: string; filter: AssetFilter }, now: Date = new Date()): Promise<ListAssetsResult> {
-  const records = await listAssetRecords();
+// "Todos", "Pedem atenção" e "Emprestados" não incluem os baixados; eles têm filtro próprio.
+export async function listAssets(access: SectorAccess, input: { search: string; locationId: string; filter: AssetFilter }, now: Date = new Date()): Promise<ListAssetsResult> {
+  const records = await listAssetRecords(access.sector.id);
   const today = todayIso(now);
   const search = normalizeForSearch(input.search);
   const inService = records.filter((record) => record.status !== RETIRED);
@@ -40,6 +41,7 @@ export async function listAssets(input: { search: string; locationId: string; fi
   const matched = records.filter((record) => {
     if (input.filter.status ? record.status !== input.filter.status : record.status === RETIRED) return false;
     if (input.filter.attention && !needsAttention(record, today)) return false;
+    if (input.filter.loaned && !record.loanedTo) return false;
     if (input.locationId && record.locationId !== input.locationId) return false;
     return matchesSearch(record, search);
   });

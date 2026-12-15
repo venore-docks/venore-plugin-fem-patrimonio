@@ -9,7 +9,7 @@ import { MAX_LABELS_PER_BATCH } from "../../shared/rules/labels";
 import { generateLabelsAction } from "../actions";
 
 // Gera um lote de etiquetas livres e abre a folha dele.
-export function GenerateLabelsForm() {
+export function GenerateLabelsForm({ sector }: { sector: string }) {
   const router = useRouter();
   const [quantity, setQuantity] = useState("24");
   const [busy, startTransition] = useTransition();
@@ -17,13 +17,13 @@ export function GenerateLabelsForm() {
   function generate(event: React.FormEvent) {
     event.preventDefault();
     startTransition(async () => {
-      const result = await generateLabelsAction({ quantity });
+      const result = await generateLabelsAction({ sector, quantity });
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
       toast.success(`Lote ${result.data.batchId} gerado com ${result.data.codes.length} etiquetas.`);
-      router.push(batchHref(result.data.batchId));
+      router.push(batchHref(sector, result.data.batchId));
       router.refresh();
     });
   }

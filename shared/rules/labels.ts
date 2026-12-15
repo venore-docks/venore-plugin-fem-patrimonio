@@ -49,9 +49,13 @@ export function labelPath(code: string): string {
   return `${QR_PATH}/${code}`;
 }
 
-/** Uma etiqueta só pode ser ligada se existe e ainda está livre. Devolve a mensagem do problema, ou null. */
-export function labelProblem(label: { targetType: string | null } | null, code: string): string | null {
+/**
+ * Uma etiqueta só pode ser ligada se existe, é do setor (do lote que a gerou) e ainda está livre. Devolve a mensagem
+ * do problema, ou null.
+ */
+export function labelProblem(label: { targetType: string | null; sectorId: string } | null, code: string, sectorId: string): string | null {
   if (!label) return `A etiqueta ${formatLabelCode(code)} não existe.`;
+  if (label.sectorId !== sectorId) return `A etiqueta ${formatLabelCode(code)} é de outro setor.`;
   if (label.targetType) return `A etiqueta ${formatLabelCode(code)} já está em uso.`;
   return null;
 }

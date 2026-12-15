@@ -11,12 +11,12 @@ import { registerInterventionAction, reverseAssetEventAction } from "../actions"
 import { ChoiceGroup, Field } from "./fields";
 import { UNDO_TOAST_MS } from "./use-run";
 
-type Props = { assetId: string; tracksLampHours: boolean; lampHours: number | null; canSeeCosts: boolean };
+type Props = { sector: string; assetId: string; tracksLampHours: boolean; lampHours: number | null; canSeeCosts: boolean };
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 // O que foi feito no equipamento. Grava direto e volta para a ficha, com "Desfazer" no aviso.
-export function InterventionForm({ assetId, tracksLampHours, lampHours, canSeeCosts }: Props) {
+export function InterventionForm({ sector, assetId, tracksLampHours, lampHours, canSeeCosts }: Props) {
   const router = useRouter();
   const [busy, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +52,7 @@ export function InterventionForm({ assetId, tracksLampHours, lampHours, canSeeCo
       }
       const eventId = result.data.eventId;
       toast.success("Intervenção registrada.", { duration: UNDO_TOAST_MS, action: { label: "Desfazer", onClick: () => undo(eventId) } });
-      router.push(assetHref(assetId));
+      router.push(assetHref(sector, assetId));
       router.refresh();
     });
   }
@@ -88,7 +88,7 @@ export function InterventionForm({ assetId, tracksLampHours, lampHours, canSeeCo
         <Button type="submit" disabled={busy}>
           {busy ? "Registrando…" : "Registrar intervenção"}
         </Button>
-        <Link href={assetHref(assetId)} className="text-sm text-muted-foreground hover:underline">
+        <Link href={assetHref(sector, assetId)} className="text-sm text-muted-foreground hover:underline">
           Cancelar
         </Link>
       </div>

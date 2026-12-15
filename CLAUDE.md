@@ -12,33 +12,53 @@ de tela em português.
 
 ## Pontos que importam
 
-- **Camadas.** `features/<caso>/handler.ts` exige a permissão (`requireAccess`) e lê o que veio do navegador;
-  `service.ts` decide; as regras puras ficam em `shared/rules/*` e devolvem um `AssetPlan` (o que muda no equipamento e
-  o registro que entra no histórico), gravado por `shared/apply-plan.ts`.
+- **Setores.** Tudo é de um setor (`sectors`): categorias, equipamentos, lotes de etiquetas, itens de estoque. O setor
+  tem `features` (recursos ligados: `shared/features.ts`) e pessoas (`sector_members`: `admin` ou `agent` com
+  `grants`). `capabilitiesFor(features, role, grants)` diz o que a pessoa pode: recurso ligado E (administrador OU
+  liberação). `/admin/patrimonio` só cria setores, escolhe recursos e define administradores; agentes, categorias,
+  locais e relatórios são do administrador do setor, em `/patrimonio/:setor/gestao`.
+- **Acesso não vem do RBAC.** No core há uma permissão só (`patrimonio.settings.manage`, que abre o admin e NÃO dá
+  acesso a `/patrimonio`). Em `/patrimonio` entra quem tem vínculo com algum setor; não há atalho para superadmin.
+- **Camadas.** `features/<caso>/handler.ts` pede o setor e a capacidade (`requireSector`, ou `requireAssetSector` /
+  `requireStockItemSector` quando a tela manda só o id) e lê o que veio do navegador; `service.ts` recebe o
+  `SectorAccess`, decide e confere de novo se a linha é do setor (`outsideSector`); as regras puras ficam em
+  `shared/rules/*` e devolvem um plano (`AssetPlan`, `StockPlan`), gravado na transação. `shared/sector-access.ts` é
+  puro (os testes o usam); `shared/access.ts` lê a sessão e os vínculos.
 - **Toda escrita em uma transação** (`shared/stores/unit-of-work.ts`, `inTransaction`): o service recebe uma `Unit`; se
   devolver falha, nada é gravado. `lockAsset`/`lockLabel` travam a linha (`SELECT … FOR UPDATE`). Ordem das travas:
   equipamento, depois etiqueta. Os índices únicos (patrimônio, etiqueta, um estorno por registro) são a última barreira
   contra dois envios simultâneos e viram uma falha legível (`CONFLICT`).
-- **Nada se apaga.** `asset_events` só recebe inserções. Erro se desfaz com estorno (`planReversal`), que é outro
+- **Nada se apaga.** `asset_events` e `stock_movements` só recebem inserções. Erro se desfaz com estorno (`planReversal`), que é outro
   registro e não se estorna. Local e situação só voltam se nada mudou depois; numa intervenção, cada efeito volta se
-  ainda está como ela deixou. Locais e categorias são desativados, nunca apagados.
-- **Separação por setor vale no servidor** (`shared/access.ts`). A tela usa `capabilities` só para esconder. Valores
-  (compra, mão de obra) saem do servidor apenas para quem tem `patrimonio.custos.ver`: o texto de cada registro é
-  montado no servidor por `describeEvent(..., { canSeeCosts })`. Quem não vê valores também não os informa (o que vier
+  ainda está como ela deixou. Locais, categorias, itens de estoque e setores são desativados, nunca apagados. A exceção é `sector_members`, que
+  é configuração: tirar uma pessoa do setor apaga o vínculo (os registros dela guardam o nome copiado).
+- **Separação por setor vale no servidor** (`shared/access.ts`). A tela usa `capabilities` só para esconder. Registro
+  de outro setor responde "não encontrado" (nem a existência é revelada). Valores (compra, mão de obra, custo do
+  estoque) saem do servidor apenas para quem tem `viewCosts` no setor: o texto de cada registro é montado no servidor
+  por `describeEvent` / `describeMovement(..., { canSeeCosts })`. Quem não vê valores também não os informa (o que vier
   é ignorado) e a correção feita por essa pessoa preserva o valor gravado.
 - **Etiqueta** (`shared/rules/labels.ts`): 6 caracteres de um alfabeto sem os pares que se confundem. Nasce livre, num
   lote; é ligada a um alvo uma vez e nunca troca. O QR leva só `<portal>/q/<código>`. O plugin lê apenas as etiquetas
-  que ele gerou. `labels.target_type` já prevê `material` (0.2).
-- **Horas de lâmpada** vêm de `asset_categories.tracks_lamp_hours`, não do nome da categoria.
+  que ele gerou. O lote é de um setor e a etiqueta só se liga a equipamento desse setor. `labels.target_type` já
+  prevê outros alvos (item de estoque ainda não tem etiqueta).
+- **Empréstimo** (`planLoan`/`planReturn`): `assets.loaned_to` e `loan_due_on`; atraso é aviso, não situação. Não se
+  dá baixa em equipamento emprestado.
+- **Estoque** (`shared/rules/stock.ts`): o saldo (`stock_items.quantity`) só muda junto com uma movimentação, com o
+  item travado (`lockStockItem`); nunca fica negativo. O saldo inicial é a primeira entrada.
+- **Horas de lâmpada** vêm de `asset_categories.tracks_lamp_hours` (e do recurso `lamp_hours` do setor), não do nome
+  da categoria.
 - **Pessoas = e-mail minúsculo**; o nome é copiado para o registro. **Datas** são dias (AAAA-MM-DD) no fuso de São
   Paulo (`shared/dates.ts`). **Dinheiro** em centavos inteiros (`shared/rules/money.ts`).
-- **Telas** (`routes/public/pages.tsx`): cada página chama `enter()` (plugin ativo, login, alguma permissão) e confere
-  a permissão da tela; sem acesso, `notFound()`. Mudança sem diálogo de confirmação: grava e oferece "Desfazer" no aviso
+- **Telas** (`routes/public/pages.tsx`): cada página chama `enterSector()` (plugin ativo, login, vínculo com o setor do
+  endereço e a capacidade da tela); sem acesso, `notFound()`. Em `route-table.ts` a primeira regra que casa vence:
+  caminho fixo (`novo`) antes do que tem parâmetro. Mudança sem diálogo de confirmação: grava e oferece "Desfazer" no aviso
   (`routes/ui/use-run.ts`). A folha de impressão é a única rota `standalone` (`/ext/...`).
 - **Colabora** é dependência OPCIONAL, declarada só aqui (`manifest.ts`). Quando a ligação entrar, sempre por
   `importActivePluginBarrel`, nunca import direto; o Colabora não declara este plugin (as duas declarações formam ciclo).
 - **Banco**: schema `patrimonio` (`database/schema/index.ts`). Migration nova: mudar o schema e rodar
-  `powershell -NoProfile -File scripts\db-generate.ps1 -Name <nome>` (nunca editar `_journal.json`). Scripts `.ps1` só
+  `powershell -NoProfile -File scripts\db-generate.ps1 -Name <nome>` (nunca editar `_journal.json`). Coluna obrigatória
+  em tabela que já tem dados: editar o SQL gerado para entrar vazia, preencher e só então `SET NOT NULL`, como em
+  `0001_setores.sql`. Scripts `.ps1` só
   em ASCII.
 
 ## Verificar
@@ -51,7 +71,7 @@ powershell -NoProfile -File scripts\verify.ps1
 
 Roda os testes unitários, o `tsc` e o `eslint` do core com este repo apontado como dependência, e devolve o core ao
 estado anterior no fim (`-Only tests|tsc|lint` roda uma etapa só). Os testes dos casos de uso
-(`features/equipamentos.test.ts`) usam um banco em memória (`tests/support/fake-world.ts`): cobrem as regras, não a
+(`features/equipamentos.test.ts`, `features/setores.test.ts`) usam um banco em memória (`tests/support/fake-world.ts`): cobrem as regras, não a
 concorrência nem o SQL.
 
 ## Versão

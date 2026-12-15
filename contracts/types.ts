@@ -1,4 +1,8 @@
+import type { AgentGrant, Capabilities, MemberRole, SectorFeature } from "../shared/features";
+
 // Tipos que atravessam as camadas e chegam à tela. Puro: servidor e navegador.
+
+export type { AgentGrant, Capabilities, Capability, MemberRole, SectorFeature } from "../shared/features";
 
 /** Pessoa do portal: e-mail em minúsculas e o nome, copiado para os registros. */
 export type Person = { email: string; name: string };
@@ -60,6 +64,10 @@ export type AssetState = {
   status: AssetStatus;
   lampHours: number | null;
   lampLifeHours: number | null;
+  /** Com quem está emprestado; null = não está. */
+  loanedTo: string | null;
+  /** AAAA-MM-DD combinado para a devolução, ou null. */
+  loanDueOn: string | null;
   notes: string;
 };
 
@@ -74,7 +82,7 @@ export type AssetPatch = Partial<Omit<AssetState, "id">>;
 // ---------------------------------------------------------------------------------------------------------------
 // Histórico: só recebe inserções. `kind` repete a coluna `type` do registro.
 
-export type AssetEventType = "registered" | "intervention" | "moved" | "status_changed" | "edited" | "reversal";
+export type AssetEventType = "registered" | "intervention" | "moved" | "status_changed" | "edited" | "lent" | "returned" | "reversal";
 
 export type FieldChange = { field: string; from: string | number | null; to: string | number | null };
 
@@ -92,6 +100,8 @@ export type AssetEventData =
   | { kind: "moved"; fromLocationId: string; fromLocationName: string; toLocationId: string; toLocationName: string; reason: string }
   | { kind: "status_changed"; from: AssetStatus; to: AssetStatus; reason: string }
   | { kind: "edited"; changes: FieldChange[] }
+  | { kind: "lent"; borrower: string; dueOn: string | null; note: string }
+  | { kind: "returned"; borrower: string; dueOn: string | null; note: string }
   | { kind: "reversal"; reversedType: AssetEventType; reversedTitle: string; reversedAt: string; reason: string };
 
 /** Um registro do histórico, com os campos que as regras leem. */
@@ -142,6 +152,7 @@ export type AssetCosts = { purchaseCents: number | null; laborCents: number; tot
 
 export type AssetDetail = {
   id: string;
+  sectorId: string;
   assetNumber: string;
   name: string;
   categoryId: string;
@@ -158,6 +169,8 @@ export type AssetDetail = {
   status: AssetStatus;
   lampHours: number | null;
   lampLifeHours: number | null;
+  loanedTo: string | null;
+  loanDueOn: string | null;
   notes: string;
   labelCode: string | null;
   warnings: string[];
@@ -169,40 +182,113 @@ export type AssetDetail = {
 
 export type ActivityItem = { eventId: string; assetId: string; assetNumber: string; assetName: string; title: string; actorName: string; at: string };
 
+/** Início de um setor. Cada bloco é null quando o setor não tem o recurso. */
 export type HomeData = {
-  canViewAssets: boolean;
-  total: number;
-  attention: AssetSummary[];
-  attentionCount: number;
-  activity: ActivityItem[];
+  assets: { total: number; attention: AssetSummary[]; attentionCount: number; activity: ActivityItem[] } | null;
+  stock: { total: number; low: StockItemSummary[]; lowCount: number } | null;
 };
 
 export type LabelBatchSummary = { id: number; createdAt: string; createdByName: string; total: number; free: number };
 export type LabelView = { code: string; targetLabel: string | null };
-export type LabelBatchDetail = { id: number; createdAt: string; createdByName: string; labels: LabelView[] };
+export type LabelBatchDetail = { id: number; sectorId: string; createdAt: string; createdByName: string; labels: LabelView[] };
 
-/** Para onde uma etiqueta lida leva. */
+/** Para onde uma etiqueta lida leva. Os endereços usam o `sectorSlug`. */
 export type LabelResolution =
   | { kind: "not_found"; code: string }
-  | { kind: "asset"; code: string; assetId: string }
-  | { kind: "other_sector"; code: string; what: string; owner: string }
+  | { kind: "asset"; code: string; assetId: string; sectorSlug: string }
+  /** A etiqueta é de um setor em que a pessoa não atua: só o nome do setor sai daqui. */
+  | { kind: "other_sector"; code: string; sectorName: string }
   | {
       kind: "free";
       code: string;
       batchId: number;
       createdAt: string;
+      sectorSlug: string;
+      sectorName: string;
       canRegister: boolean;
-      /** Equipamentos já cadastrados que estão sem etiqueta (só para quem pode cadastrar). */
+      /** Equipamentos do setor já cadastrados que estão sem etiqueta (só para quem pode cadastrar). */
       unlabeled: { id: string; label: string }[];
     };
 
-/** O que a pessoa logada pode fazer no plugin (para a tela esconder o que não é dela; o servidor checa de novo). */
-export type Capabilities = {
-  viewAssets: boolean;
-  registerAssets: boolean;
-  intervene: boolean;
-  move: boolean;
-  viewCosts: boolean;
-  generateLabels: boolean;
-  manageSettings: boolean;
+// ---------------------------------------------------------------------------------------------------------------
+// Estoque: itens contados por quantidade. O histórico (movimentações) só recebe inserções.
+
+export type StockMovementType = "in" | "out" | "adjust" | "reversal";
+
+export type StockItemState = { id: string; quantity: number; active: boolean };
+
+export type StockMovementState = { id: string; itemId: string; type: StockMovementType; delta: number; reversedByMovementId: string | null };
+
+/** O que uma movimentação faz: o registro que entra e o saldo que fica. */
+export type StockPlan = {
+  type: StockMovementType;
+  delta: number;
+  balanceAfter: number;
+  unitCostCents: number | null;
+  counterpart: string;
+  note: string;
+};
+
+export type StockItemFields = { code: string; name: string; unit: string; locationId: string | null; minQuantity: number; notes: string };
+
+export type StockItemSummary = {
+  id: string;
+  code: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  minQuantity: number;
+  locationName: string | null;
+  active: boolean;
+  warning: string | null;
+};
+
+export type StockMovementView = {
+  id: string;
+  at: string;
+  actorName: string;
+  title: string;
+  lines: string[];
+  balanceAfter: number;
+  reversed: boolean;
+  canReverse: boolean;
+};
+
+export type StockItemDetail = StockItemSummary & {
+  sectorId: string;
+  locationId: string | null;
+  notes: string;
+  /** null para quem não vê valores. */
+  lastUnitCostCents: number | null;
+  valueCents: number | null;
+  movements: StockMovementView[];
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Setores e pessoas
+
+/** O setor como as telas e as regras o enxergam. */
+export type SectorInfo = { id: string; slug: string; name: string; features: SectorFeature[] };
+
+export type MemberView = { email: string; name: string; role: MemberRole; grants: AgentGrant[] };
+
+/** Um setor na administração (/admin/patrimonio). */
+export type SectorAdminView = SectorInfo & { description: string; active: boolean; admins: MemberView[]; agentCount: number };
+
+/** Um setor na entrada de /patrimonio: o que a pessoa logada é e pode nele. */
+export type SectorEntry = SectorInfo & { description: string; role: MemberRole; capabilities: Capabilities };
+
+// ---------------------------------------------------------------------------------------------------------------
+// Relatório do setor (só o administrador do setor). Cada bloco é null quando o setor não tem o recurso.
+
+export type Count = { label: string; count: number };
+
+export type SectorReport = {
+  periodDays: number;
+  assets: { total: number; retired: number; registeredInPeriod: number; byStatus: Count[]; byCategory: Count[]; byLocation: Count[] } | null;
+  maintenance: { count: number; byType: Count[]; mostServiced: { assetId: string; label: string; count: number }[] } | null;
+  loans: { open: number; overdue: number; lentInPeriod: number; returnedInPeriod: number; openList: { assetId: string; label: string; borrower: string; dueOn: string | null; overdue: boolean }[] } | null;
+  stock: { items: number; low: number; entries: number; exits: number; mostWithdrawn: { itemId: string; label: string; quantity: number }[] } | null;
+  /** null quando o setor não usa valores ou a pessoa não os vê. */
+  costs: { purchaseCents: number | null; laborCents: number | null; stockValueCents: number | null; stockEntriesCents: number | null } | null;
 };
