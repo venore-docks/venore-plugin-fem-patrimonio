@@ -96,7 +96,7 @@ export function createWorld() {
     return location ? place(location).label : null;
   };
   const newBatch = (sectorId: string, categoryId: string | null = null) => {
-    const id = state.batches.length + 1;
+    const id = Math.max(0, ...state.batches.map((batch) => batch.id)) + 1;
     state.batches.push({ id, sectorId, categoryId });
     return id;
   };
@@ -402,6 +402,23 @@ export function createWorld() {
       else if (kind === "area") state.areas = state.areas.filter((row) => row.id !== id);
       else if (kind === "location") state.locations = state.locations.filter((row) => row.id !== id);
       else state.suppliers = state.suppliers.filter((row) => row.id !== id);
+    },
+    async lockBatch(batchId) {
+      const found = state.batches.find((batch) => batch.id === batchId);
+      return found ? { id: found.id, sectorId: found.sectorId } : null;
+    },
+    async deletableLabels(batchId) {
+      return state.labels
+        .filter((label) => label.batchId === batchId && label.targetType === null)
+        .filter((label) => !state.assets.some((asset) => asset.labelCode === label.code) && !state.events.some((event) => JSON.stringify(event.data).includes(`"${label.code}"`)))
+        .map((label) => label.code)
+        .sort();
+    },
+    async deleteLabels(batchId, codes) {
+      state.labels = state.labels.filter((label) => !(label.batchId === batchId && codes.includes(label.code)));
+      if (state.labels.some((label) => label.batchId === batchId)) return false;
+      state.batches = state.batches.filter((batch) => batch.id !== batchId);
+      return true;
     },
     async purgeAsset(assetId) {
       state.assetTickets = state.assetTickets.filter((ticket) => ticket.assetId !== assetId);

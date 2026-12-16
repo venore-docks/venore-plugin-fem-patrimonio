@@ -86,6 +86,12 @@ export type Unit = {
   /** O que ainda aponta para o cadastro, em palavras ("equipamentos", "histórico"…); null = nunca foi usado. */
   recordUsage(kind: RecordKind, id: string): Promise<string | null>;
   deleteRecord(kind: RecordKind, id: string): Promise<void>;
+  /** Lê o lote de etiquetas e trava a linha até o fim da transação. */
+  lockBatch(batchId: number): Promise<{ id: number; sectorId: string } | null>;
+  /** As etiquetas do lote que se apagam (travadas): livres, sem equipamento e nunca citadas no histórico. */
+  deletableLabels(batchId: number): Promise<string[]>;
+  /** Apaga as etiquetas do lote; sem nenhuma etiqueta, apaga o lote também (devolve true). */
+  deleteLabels(batchId: number, codes: string[]): Promise<boolean>;
   /** Lê a categoria e trava a linha: dois lotes da mesma categoria não tiram a mesma faixa de códigos. */
   lockCategory(categoryId: string): Promise<CategoryRow | null>;
   /** Todos os códigos que começam pelo prefixo (em qualquer setor: o código é único no portal). */
@@ -287,6 +293,34 @@ function unitFor(tx: Transaction): Unit {
     async deleteRecord(kind, id) {
       const table = kind === "category" ? assetCategories : kind === "unit" ? units : kind === "area" ? locationAreas : kind === "location" ? locations : suppliers;
       await tx.delete(table).where(eq(table.id, id));
+    },
+    async lockBatch(batchId) {
+      const [row] = await tx.select({ id: labelBatches.id, sectorId: labelBatches.sectorId }).from(labelBatches).where(eq(labelBatches.id, batchId)).limit(1).for("update");
+      return row ?? null;
+    },
+    async deletableLabels(batchId) {
+      // A etiqueta solta de um equipamento (troca na edição) fica citada no histórico: essa não se apaga.
+      const rows = await tx
+        .select({ code: labels.code })
+        .from(labels)
+        .where(
+          and(
+            eq(labels.batchId, batchId),
+            isNull(labels.targetType),
+            sql`not exists (select 1 from ${assets} where ${assets.labelCode} = ${labels.code})`,
+            sql`not exists (select 1 from ${assetEvents} where ${assetEvents.data}::text like '%"' || ${labels.code} || '"%')`,
+          ),
+        )
+        .orderBy(asc(labels.code))
+        .for("update");
+      return rows.map((row) => row.code);
+    },
+    async deleteLabels(batchId, codes) {
+      if (codes.length > 0) await tx.delete(labels).where(and(eq(labels.batchId, batchId), inArray(labels.code, codes)));
+      const [left] = await tx.select({ code: labels.code }).from(labels).where(eq(labels.batchId, batchId)).limit(1);
+      if (left) return false;
+      await tx.delete(labelBatches).where(eq(labelBatches.id, batchId));
+      return true;
     },
     async purgeAsset(assetId) {
       await tx.delete(assetTickets).where(eq(assetTickets.assetId, assetId));

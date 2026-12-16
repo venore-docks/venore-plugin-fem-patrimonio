@@ -80,6 +80,7 @@ import { TeamsAdmin } from "../ui/teams-admin";
 import { AssetForm } from "../ui/asset-form";
 import { AssetMoreActions } from "../ui/asset-more-actions";
 import { AssetRemoveActions } from "../ui/asset-remove-actions";
+import { DeleteLabelsButton } from "../ui/delete-labels-button";
 import { CategoriesAdmin } from "../ui/catalog-admin";
 import { PlacesAdmin } from "../ui/places-admin";
 import { FIELD_CLASS } from "../ui/fields";
@@ -1434,11 +1435,14 @@ export async function LabelBatchPage({ params }: { params: Promise<{ setor: stri
       subtitle={`${plural(batch.labels.length, "etiqueta", "etiquetas")} · ${plural(free, "livre", "livres")} · ${batch.createdByName}, ${formatWhen(batch.createdAt)}`}
       back={back}
       actions={
-        <Button asChild>
-          <a href={batchPrintHref(batch.id)} target="_blank" rel="noreferrer">
-            Abrir folha para imprimir
-          </a>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {entered.current.can("manageSector") && free > 0 && <DeleteLabelsButton sector={slug} batchId={batch.id} free={free} total={batch.labels.length} listHref={labelsHref(slug)} />}
+          <Button asChild>
+            <a href={batchPrintHref(batch.id)} target="_blank" rel="noreferrer">
+              Abrir folha para imprimir
+            </a>
+          </Button>
+        </div>
       }
     >
       <ul className={LIST_CLASS}>

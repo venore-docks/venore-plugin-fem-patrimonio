@@ -36,6 +36,7 @@ import { reverseAssetEventHandler } from "../features/reverse-asset-event/handle
 import { reverseStockMovementHandler } from "../features/reverse-stock-movement/handler";
 import { deleteAssetHandler } from "../features/delete-asset/handler";
 import { deleteCategoryHandler, deletePlaceHandler } from "../features/delete-records/handler";
+import { deleteFreeLabelsHandler } from "../features/delete-labels/handler";
 import { editStockItemHandler, registerStockItemHandler, type EditStockItemForm, type RegisterStockItemForm } from "../features/save-stock-item/handler";
 
 // Ações das telas do Patrimônio. Toda regra e autorização ficam no handler (requireSector / requirePlatformAdmin);
@@ -128,6 +129,10 @@ export async function deletePlaceAction(input: { kind: "unit" | "area" | "locati
 
 export async function deleteCategoryAction(input: { sector: string; categoryId: string }): Promise<PatrimonioActionResult<{ id: string }>> {
   return run(() => deleteCategoryHandler(input));
+}
+
+export async function deleteFreeLabelsAction(input: { sector: string; batchId: number }): Promise<PatrimonioActionResult<{ deleted: number; batchDeleted: boolean }>> {
+  return run(() => deleteFreeLabelsHandler(input));
 }
 
 export async function saveUnitAction(input: { id?: string; name: string; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {

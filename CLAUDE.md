@@ -58,7 +58,8 @@ de tela em português.
   setor, únicas na instituição, fixas depois do primeiro lote; NENHUM prefixo fica no código); os 3 últimos, a
   sequência num alfabeto sem os pares que se confundem (`nextSequenceCodes`, com a categoria travada por
   `lockCategory`). O lote é de uma categoria (`label_batches.category_id`) e a etiqueta só se liga a equipamento dela
-  (`labelProblem`); lote antigo, sem categoria, tem códigos sorteados e serve a qualquer categoria. Nasce livre, num lote. Só a edição do cadastro (`editAsset`) troca a etiqueta de um
+  (`labelProblem`); lote antigo, sem categoria, tem códigos sorteados e serve a qualquer categoria. Nasce livre, num lote. A etiqueta livre que nunca passou por equipamento (nem no histórico) se apaga
+  (`features/delete-labels`, administrador do setor, pela página do lote); lote sem etiqueta some junto. Só a edição do cadastro (`editAsset`) troca a etiqueta de um
   equipamento: a nova precisa ser livre do setor, a antiga volta a ficar livre (`releaseLabel`) e o histórico guarda
   `labelCode` de/para. Ler o QR (`linkLabel`) só liga etiqueta em quem está sem. O QR leva só `<portal>/q/<código>`. O plugin lê apenas as etiquetas
   que ele gerou. O lote é de um setor e a etiqueta só se liga a equipamento desse setor. `labels.target_type` já

@@ -5,6 +5,7 @@ import type { Access, SectorAccess } from "../shared/sector-access";
 import { STOCK_FEATURES, TECH_FEATURES, createWorld, type World } from "../tests/support/fake-world";
 import { changeAssetStatus } from "./change-asset-status/service";
 import { deleteAsset } from "./delete-asset/service";
+import { deleteFreeLabels } from "./delete-labels/service";
 import { deleteRecord } from "./delete-records/service";
 import { editAsset } from "./edit-asset/service";
 import { generateLabels } from "./generate-labels/service";
@@ -436,6 +437,31 @@ describe("apagar cadastros de apoio", () => {
 });
 
 describe("lote de etiquetas", () => {
+  it("apaga só as etiquetas livres e nunca usadas; sem nenhuma, o lote some e a categoria se apaga", async () => {
+    world().updateCategory(projetor.id, { labelPrefix: "PRJ" });
+    const projectors = projetor;
+    const { batchId, codes } = unwrap(await generateLabels(technician, { categoryId: projectors.id, quantity: 3 }));
+    const assetId = await registerProjector({ labelCode: codes[0] });
+    // A etiqueta trocada na edição fica livre, mas o histórico a cita: não se apaga.
+    unwrap(await editAsset(manager, { assetId, fields: projectorForm(), labelCode: codes[1] }));
+
+    expect(unwrap(await deleteFreeLabels(manager, batchId))).toEqual({ deleted: 1, batchDeleted: false });
+    expect(world().labels.map((label) => label.code).sort()).toEqual([codes[0], codes[1]].sort());
+    expect(failureOf(await deleteFreeLabels(manager, batchId)).code).toBe("IN_USE");
+
+    const second = unwrap(await generateLabels(technician, { categoryId: projectors.id, quantity: 2 }));
+    expect(unwrap(await deleteFreeLabels(manager, second.batchId))).toEqual({ deleted: 2, batchDeleted: true });
+    expect(failureOf(await deleteFreeLabels(manager, second.batchId)).code).toBe("NOT_FOUND");
+    for (const id of [0, -1, "x", 999]) expect(failureOf(await deleteFreeLabels(manager, id)).message).toBe("Lote não encontrado.");
+
+    // Categoria sem nenhum lote volta a poder ser apagada.
+    const scanner = world().addCategory("Scanner", { labelPrefix: "SCN" });
+    const only = unwrap(await generateLabels(technician, { categoryId: scanner.id, quantity: 1 }));
+    expect(failureOf(await deleteRecord("category", scanner.id, manager)).code).toBe("IN_USE");
+    unwrap(await deleteFreeLabels(manager, only.batchId));
+    unwrap(await deleteRecord("category", scanner.id, manager));
+  });
+
   it("sai em sequência com o prefixo da categoria; o lote seguinte continua de onde parou", async () => {
     const projectors = world().addCategory("Projetor multimídia", { labelPrefix: "PRJ" });
     const first = unwrap(await generateLabels(technician, { categoryId: projectors.id, quantity: "3" }));

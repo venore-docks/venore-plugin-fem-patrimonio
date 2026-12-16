@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.8.4
+
+- **Apagar etiquetas**: na página do lote, o administrador do setor apaga as etiquetas livres ("Apagar lote" quando
+  todas estão livres, "Apagar livres" quando algumas já estão em equipamentos), com diálogo de confirmação. Fica a
+  etiqueta que já passou por um equipamento. Sem nenhuma etiqueta, o lote some, e a categoria volta a poder trocar
+  o prefixo ou ser apagada.
+
 ## v0.8.3
 
 - **Menu sem barra de rolagem**: as abas do Patrimônio quebram em outra linha quando não cabem.
