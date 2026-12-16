@@ -11,6 +11,7 @@ import { LINK_LABEL } from "../../shared/rules/links";
 import { addAssetLinkAction, removeAssetLinkAction, type PatrimonioActionResult } from "../actions";
 import { FIELD_CLASS } from "./fields";
 import { UNDO_TOAST_MS } from "./use-run";
+import { formatAssetNumber } from "../../shared/rules/asset-number";
 
 // Vínculos do equipamento com outros do mesmo setor. Desfazer grava direto e oferece "Desfazer" no aviso (que refaz
 // o vínculo); nada se apaga: o vínculo desfeito fica guardado com quem desfez.
@@ -50,7 +51,7 @@ export function AssetLinks({ sector, assetId, links, canEdit }: { sector: string
             <li key={link.id} className="space-y-0.5">
               <span className="block text-xs text-muted-foreground">{LINK_LABEL[link.relation]}</span>
               <Link href={assetHref(sector, link.other.id)} className="block font-medium text-foreground hover:underline">
-                {link.other.assetNumber} · {link.other.name}
+                {formatAssetNumber(link.other.assetNumber)} · {link.other.name}
               </Link>
               <span className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
                 <span>{[link.other.locationName, link.note].filter(Boolean).join(" · ")}</span>
@@ -102,7 +103,7 @@ export function AssetLinks({ sector, assetId, links, canEdit }: { sector: string
             </label>
             <label className="block space-y-1.5 text-sm">
               <span className="block font-medium text-foreground">Patrimônio ou etiqueta do outro</span>
-              <Input value={code} onChange={(event) => setCode(event.target.value)} placeholder="Ex.: PAT-1002" maxLength={40} autoComplete="off" required />
+              <Input value={code} onChange={(event) => setCode(event.target.value)} placeholder="Etiqueta ou patrimônio" maxLength={40} autoComplete="off" required />
             </label>
             <div className="flex flex-wrap items-center gap-4">
               <Button type="submit" size="sm" disabled={busy}>

@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.6.0
+
+- **Número de patrimônio no formato da instituição**: 6 dígitos, mostrados como `000 000`. O que se digita com
+  espaço, ponto ou hífen ("004 512", "004.512") é guardado só com os dígitos (`004512`); a busca, a leitura e o
+  chamado acham com ou sem o espaço. Números antigos em outro formato ("PAT-1004") continuam como estão e podem ser
+  corrigidos em **Editar**.
+- **Código da etiqueta sem hífen**: aparece com as 6 letras juntas (`EVCDP3`). A digitação com hífen continua aceita.
+- **Editar o cadastro à vista**: o botão **Editar** fica no topo da ficha (antes estava escondido em "Mais ações").
+  A edição corrige também o número de patrimônio e **troca a etiqueta** por outra livre do setor: a antiga volta a
+  ficar livre e o histórico registra de qual para qual. Ler uma etiqueta pela câmera em equipamento que já tem
+  etiqueta continua não trocando nada.
+- **Selos dos códigos**: nas listas (equipamentos, pedem atenção, atividade recente, Meus equipamentos) e na ficha,
+  a etiqueta e o número de patrimônio aparecem cada um num selo, a etiqueta primeiro (é o código do atendimento).
+  A cor de cada selo é escolhida em `/admin/patrimonio` ("Códigos do equipamento"), entre tons do tema.
+- Equipes: o cartão diz "Responde por N equipamentos" (conta os equipamentos de que a equipe é responsável, não os
+  do setor).
+- Migration `0006_cores_dos_selos`: só cria a tabela `display_settings` (aditiva).
+
 ## v0.5.2
 
 - **Escolher pessoa pelo nome**: onde antes era preciso digitar o e-mail (equipes, agentes do setor, administradores de

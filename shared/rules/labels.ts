@@ -17,10 +17,9 @@ export function isLabelCode(code: string): boolean {
   return code.length === LABEL_LENGTH && [...code].every((char) => LABEL_ALPHABET.includes(char));
 }
 
-/** "EVCDP3" → "EVC-DP3". */
+/** Como o código aparece: as 6 letras juntas, sem traço ("EVCDP3"). */
 export function formatLabelCode(code: string | null | undefined): string {
-  if (!code) return "";
-  return code.length === LABEL_LENGTH ? `${code.slice(0, 3)}-${code.slice(3)}` : code;
+  return code ? code.toUpperCase() : "";
 }
 
 /** `randomIndex(n)` devolve um inteiro em [0, n). O sorteio vem de fora para o teste ser determinístico. */

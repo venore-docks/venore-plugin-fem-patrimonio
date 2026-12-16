@@ -8,6 +8,7 @@ import { LEGACY_TAG_MAX, isLabelCode, normalizeLabelCode } from "../../shared/ru
 import { findAssetByLegacyTag, listUnlabeledAssetRecords } from "../../shared/stores/asset-store";
 import { findLabel } from "../../shared/stores/label-store";
 import { findSector } from "../../shared/stores/sector-store";
+import { formatAssetNumber } from "../../shared/rules/asset-number";
 
 export type ResolveLabelResult = OperationResult<LabelResolution>;
 
@@ -38,7 +39,7 @@ export async function resolveLabel(access: Access, rawCode: unknown): Promise<Re
     sectorSlug: owner.sector.slug,
     sectorName: owner.sector.name,
     canRegister,
-    unlabeled: unlabeled.map((record) => ({ id: record.id, label: `${record.assetNumber} · ${assetDisplayName(record)} · ${record.locationName}` })),
+    unlabeled: unlabeled.map((record) => ({ id: record.id, label: `${formatAssetNumber(record.assetNumber)} · ${assetDisplayName(record)} · ${record.locationName}` })),
   });
 }
 

@@ -23,6 +23,7 @@ import {
 import { removeAgentHandler, saveAgentHandler } from "../features/manage-members/handler";
 import { searchPeopleHandler } from "../features/search-people/handler";
 import { saveSupplierHandler } from "../features/manage-suppliers/handler";
+import { saveBadgeSettingsHandler } from "../features/manage-display/handler";
 import { addTeamMemberHandler, removeTeamMemberHandler, saveTeamHandler } from "../features/manage-teams/handler";
 import { updateMaintenanceHandler } from "../features/update-maintenance/handler";
 import { acceptTermHandler } from "../features/my-assets/handler";
@@ -202,6 +203,10 @@ export async function confirmImportAction(input: { sector: string; table: string
 }
 
 // Fornecedores e assistências da instituição
+export async function saveBadgeSettingsAction(input: { labelTone: string; assetNumberTone: string }): Promise<PatrimonioActionResult<{ labelTone: string; assetNumberTone: string }>> {
+  return run(() => saveBadgeSettingsHandler(input));
+}
+
 export async function saveSupplierAction(input: { id?: string | null; name: string; contact?: string; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
   return run(() => saveSupplierHandler(input));
 }

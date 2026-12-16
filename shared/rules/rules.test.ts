@@ -3,6 +3,8 @@ import { daysBetween, formatDay, formatWhen, todayIso } from "../dates";
 import { capabilitiesFor, grantsFor, normalizeFeatures, normalizeGrants, sectorSlug } from "../features";
 import { assetWarnings, needsAttention, parseAssetFields, parseInitialStatus, planStatusChange, reversalCapability } from "./assets";
 import { assetCosts, describeEvent } from "./events";
+import { formatAssetNumber, normalizeAssetNumber } from "./asset-number";
+import { DEFAULT_BADGE_SETTINGS, parseBadgeSettings } from "./badges";
 import { drawLabelCodes, formatLabelCode, isLabelCode, labelPath, labelProblem, normalizeLabelCode } from "./labels";
 import { centsToInput, formatCents, parseCents } from "./money";
 import { cleanLongText, cleanText, normalizeForSearch, parseInteger, parseIsoDay, plural } from "./text";
@@ -21,13 +23,30 @@ describe("etiquetas", () => {
   });
 
   it("formata, monta o endereço do QR e explica por que uma etiqueta não pode ser usada", () => {
-    expect(formatLabelCode("EVCDP3")).toBe("EVC-DP3");
+    expect(formatLabelCode("EVCDP3")).toBe("EVCDP3");
     expect(formatLabelCode(null)).toBe("");
     expect(labelPath("EVCDP3")).toBe("/q/EVCDP3");
-    expect(labelProblem(null, "EVCDP3", "s1")).toBe("A etiqueta EVC-DP3 não existe.");
-    expect(labelProblem({ targetType: null, sectorId: "s2" }, "EVCDP3", "s1")).toBe("A etiqueta EVC-DP3 é de outro setor.");
-    expect(labelProblem({ targetType: "asset", sectorId: "s1" }, "EVCDP3", "s1")).toBe("A etiqueta EVC-DP3 já está em uso.");
+    expect(labelProblem(null, "EVCDP3", "s1")).toBe("A etiqueta EVCDP3 não existe.");
+    expect(labelProblem({ targetType: null, sectorId: "s2" }, "EVCDP3", "s1")).toBe("A etiqueta EVCDP3 é de outro setor.");
+    expect(labelProblem({ targetType: "asset", sectorId: "s1" }, "EVCDP3", "s1")).toBe("A etiqueta EVCDP3 já está em uso.");
     expect(labelProblem({ targetType: null, sectorId: "s1" }, "EVCDP3", "s1")).toBeNull();
+  });
+
+  it("número de patrimônio: guarda os dígitos e mostra 000 000", () => {
+    expect(normalizeAssetNumber(" 004 512 ")).toBe("004512");
+    expect(normalizeAssetNumber("004.512")).toBe("004512");
+    expect(normalizeAssetNumber("004-512")).toBe("004512");
+    expect(normalizeAssetNumber("pat-0702")).toBe("PAT-0702");
+    expect(formatAssetNumber("004512")).toBe("004 512");
+    expect(formatAssetNumber("PAT-0702")).toBe("PAT-0702");
+    expect(formatAssetNumber(null)).toBe("");
+  });
+
+  it("cores dos selos: só tons da lista", () => {
+    expect(parseBadgeSettings({ labelTone: "warning", assetNumberTone: "neutral" })).toEqual({ labelTone: "warning", assetNumberTone: "neutral" });
+    expect(parseBadgeSettings({ labelTone: "#ff0000", assetNumberTone: "neutral" })).toBeNull();
+    expect(parseBadgeSettings({})).toBeNull();
+    expect(DEFAULT_BADGE_SETTINGS.labelTone).toBe("primary");
   });
 
   it("sorteia códigos diferentes entre si e dos que já existem", () => {
@@ -215,7 +234,7 @@ describe("histórico na tela", () => {
   it("descreve cada tipo de registro", () => {
     expect(describeEvent({ kind: "registered", labelCode: "EVCDP3", locationName: "Sala 101", status: "in_use" }, null, { canSeeCosts: false }, now)).toEqual({
       title: "Cadastrado",
-      lines: ["Sala 101 · Em uso · etiqueta EVC-DP3"],
+      lines: ["Sala 101 · Em uso · etiqueta EVCDP3"],
     });
     expect(describeEvent({ kind: "moved", fromLocationId: "a", fromLocationName: "Sala 101", toLocationId: "b", toLocationName: "Oficina", reason: "" }, null, { canSeeCosts: false }, now)).toEqual({
       title: "Mudou de local",

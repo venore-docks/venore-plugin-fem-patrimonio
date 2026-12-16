@@ -18,7 +18,8 @@ export type EditAssetInput = { assetId: string; fields: AssetFieldsInput; labelC
 export type EditAssetResult = OperationResult<{ assetId: string; changes: number }>;
 
 // Correção do cadastro. O que mudou fica no histórico, com o valor antigo e o novo. Local e situação não mudam aqui
-// (têm registro próprio). A etiqueta só pode ser posta em quem está sem; nunca se troca.
+// (têm registro próprio). Número de patrimônio e etiqueta também se corrigem: a etiqueta trocada precisa ser uma livre
+// do setor; a antiga volta a ficar livre e o histórico guarda de qual para qual.
 export async function editAsset(access: SectorAccess, input: EditAssetInput, findPerson: FindPerson = noPersonLookup, now: Date = new Date()): Promise<EditAssetResult> {
   const labelCode = normalizeLabelCode(input.labelCode) || null;
 
@@ -57,9 +58,12 @@ export async function editAsset(access: SectorAccess, input: EditAssetInput, fin
       return failure("DUPLICATE", legacyTagTaken(fields.data.legacyTag));
     }
 
-    const newLabelCode = asset.labelCode ? null : labelCode;
+    const newLabelCode = labelCode && labelCode !== asset.labelCode ? labelCode : null;
     if (newLabelCode) {
-      const problem = labelProblem(await unit.lockLabel(newLabelCode), newLabelCode, asset.sectorId);
+      // Trava as etiquetas em ordem de código (a mesma ordem em qualquer correção).
+      const locked = new Map<string, Awaited<ReturnType<typeof unit.lockLabel>>>();
+      for (const code of [asset.labelCode, newLabelCode].filter((code): code is string => Boolean(code)).sort()) locked.set(code, await unit.lockLabel(code));
+      const problem = labelProblem(locked.get(newLabelCode) ?? null, newLabelCode, asset.sectorId);
       if (problem) return failure("LABEL", problem);
     }
 
@@ -77,6 +81,7 @@ export async function editAsset(access: SectorAccess, input: EditAssetInput, fin
     if (!plan.success) return plan;
     const responsibleChanged = (asset.responsibleEmail ?? null) !== fields.data.responsibleEmail || (asset.teamId ?? null) !== fields.data.teamId;
     await applyPlan(unit, asset.id, responsibleChanged ? { ...plan.data, patch: { ...plan.data.patch, responsibleSince: now } } : plan.data, access.viewer);
+    if (newLabelCode && asset.labelCode) await unit.releaseLabel(asset.labelCode);
     if (newLabelCode) await unit.assignLabel(newLabelCode, { type: "asset", id: asset.id });
     return ok({ assetId: asset.id, changes: plan.data.event.data.kind === "edited" ? plan.data.event.data.changes.length : 0 });
   });

@@ -15,7 +15,7 @@ de tela em português.
 - **Setores.** Tudo é de um setor (`sectors`): categorias, equipamentos, lotes de etiquetas, itens de estoque. O setor
   tem `features` (recursos ligados: `shared/features.ts`) e pessoas (`sector_members`: `admin` ou `agent` com
   `grants`). `capabilitiesFor(features, role, grants)` diz o que a pessoa pode: recurso ligado E (administrador OU
-  liberação). `/admin/patrimonio` só cria setores, escolhe recursos e define administradores (dos setores e dos locais);
+  liberação). `/admin/patrimonio` só cria setores, escolhe recursos, define administradores (dos setores e dos locais) e as cores dos selos;
   agentes, categorias e relatórios são do administrador do setor, em `/patrimonio/:setor/gestao`; locais, em
   `/patrimonio/locais`.
 - **Acesso não vem do RBAC.** No core há três permissões: `patrimonio.menu` (só o item de menu do CMS que leva a
@@ -46,10 +46,18 @@ de tela em português.
   move equipamentos (um `moved` com `mergeId` cada, que só se desfaz desfazendo a mescla) e itens de estoque, e
   desativa a origem (`merged_into_id`). Quem administra locais está em `location_admins` (`Access.isLocationAdmin`);
   administrador de setor cria e corrige locais (`requirePlaces("edit" | "manage")`).
-- **Etiqueta** (`shared/rules/labels.ts`): 6 caracteres de um alfabeto sem os pares que se confundem. Nasce livre, num
-  lote; é ligada a um alvo uma vez e nunca troca. O QR leva só `<portal>/q/<código>`. O plugin lê apenas as etiquetas
+- **Etiqueta** (`shared/rules/labels.ts`): 6 caracteres de um alfabeto sem os pares que se confundem, mostrados juntos
+  (`formatLabelCode`, sem hífen). Nasce livre, num lote. Só a edição do cadastro (`editAsset`) troca a etiqueta de um
+  equipamento: a nova precisa ser livre do setor, a antiga volta a ficar livre (`releaseLabel`) e o histórico guarda
+  `labelCode` de/para. Ler o QR (`linkLabel`) só liga etiqueta em quem está sem. O QR leva só `<portal>/q/<código>`. O plugin lê apenas as etiquetas
   que ele gerou. O lote é de um setor e a etiqueta só se liga a equipamento desse setor. `labels.target_type` já
   prevê outros alvos (item de estoque ainda não tem etiqueta).
+- **Número de patrimônio** (`shared/rules/asset-number.ts`): 6 dígitos, guardados só com os dígitos
+  (`normalizeAssetNumber`) e mostrados como `000 000` (`formatAssetNumber`). Outro formato fica como foi digitado.
+  Único na instituição; corrigido pela edição, com registro no histórico.
+- **Selos dos códigos** (`routes/views/code-badge.tsx`, `shared/rules/badges.ts`): etiqueta e patrimônio aparecem em
+  selos nas listas e na ficha, a etiqueta primeiro. O tom de cada um vem de `display_settings` (uma linha, configurada
+  em `/admin/patrimonio`; sem linha, os padrões) e vira tokens do tema; nunca cor literal.
 - **Campos extras** (`shared/rules/custom-fields.ts`): `asset_categories.custom_fields` define (chave fixa, rótulo
   que pode mudar); `assets.custom_values` guarda texto por chave (data AAAA-MM-DD, número com ponto). Valor de campo
   que saiu da categoria fica gravado e some da tela. No histórico: `custom.<chave>` com o rótulo copiado

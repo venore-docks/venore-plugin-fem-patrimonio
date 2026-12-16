@@ -1,10 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Button, Input } from "@venore/plugin-sdk/ui";
 import { ASSET_STATUSES, STATUS_LABEL, type AssetStatus, type LocationOption, type SupplierOption } from "../../contracts/types";
-import { editAssetHref } from "../../shared/links";
 import { changeAssetStatusAction, lendAssetAction, moveAssetAction, returnAssetAction, updateMaintenanceAction } from "../actions";
 import { FIELD_CLASS, Field } from "./fields";
 import { useRun } from "./use-run";
@@ -55,7 +53,6 @@ type Props = {
   /** Manutenção em aberto (só em "em manutenção" ou "aguardando peça"). */
   maintenance: Maintenance | null;
   canMove: boolean;
-  canEdit: boolean;
   canLend: boolean;
 };
 
@@ -63,13 +60,14 @@ const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 // Ações secundárias da ficha, recolhidas ("Mais ações"). Local, situação, empréstimo e devolução gravam direto, com
 // "Desfazer" no aviso.
-export function AssetMoreActions({ sector, assetId, locationId, status, loanedTo, locations, suppliers, maintenance, canMove, canEdit, canLend }: Props) {
+export function AssetMoreActions({ sector, assetId, locationId, status, loanedTo, locations, suppliers, maintenance, canMove, canLend }: Props) {
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   const [nextStatus, setNextStatus] = useState("");
   const { busy, run } = useRun();
   const lendable = canLend && status !== "retired";
-  if (!canMove && !canEdit && !lendable) return null;
+  // Editar o cadastro fica à vista no topo da ficha (pages.tsx), não aqui.
+  if (!canMove && !lendable) return null;
   const toggle = (next: Exclude<Panel, null>) => setPanel(panel === next ? null : next);
   const close = () => setPanel(null);
 
@@ -145,11 +143,6 @@ export function AssetMoreActions({ sector, assetId, locationId, status, loanedTo
               </Button>
             )}
           </>
-        )}
-        {canEdit && (
-          <Button variant="outline" size="sm" asChild>
-            <Link href={editAssetHref(sector, assetId)}>Corrigir cadastro</Link>
-          </Button>
         )}
       </div>
 

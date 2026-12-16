@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { cn } from "@venore/plugin-sdk/ui";
 import { STATUS_LABEL, type AssetStatus, type AssetSummary, type Capabilities, type SectorFeature, type StockItemSummary } from "../../contracts/types";
+import type { BadgeSettings } from "../../shared/rules/badges";
+import { AssetCodes } from "./code-badge";
 import { HOME, assetHref, assetsHref, labelsHref, manageHref, readHref, reportHref, sectorHref, stockHref, stockItemHref } from "../../shared/links";
 
 // Peças de tela comuns (servidor). Seguem a regra de design do core: lista num cartão só com divisórias, selo neutro
@@ -30,14 +32,15 @@ export function StatusBadge({ status }: { status: AssetStatus }) {
   );
 }
 
-export function AssetRow({ sector, asset }: { sector: string; asset: AssetSummary }) {
+export function AssetRow({ sector, asset, badges }: { sector: string; asset: AssetSummary; badges: BadgeSettings }) {
   return (
     <li>
       <Link href={assetHref(sector, asset.id)} className={ROW_LINK_CLASS}>
-        <span className="min-w-0 flex-1 space-y-0.5">
+        <span className="min-w-0 flex-1 space-y-1">
           <span className="block truncate text-sm font-medium text-foreground">{asset.name}</span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {asset.assetNumber} · {asset.locationName}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <AssetCodes labelCode={asset.labelCode} assetNumber={asset.assetNumber} settings={badges} />
+            <span className="min-w-0 truncate">{asset.locationName}</span>
           </span>
           {asset.warnings.map((warning) => (
             <span key={warning} className="block text-xs text-warning">

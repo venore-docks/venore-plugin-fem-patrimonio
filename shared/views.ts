@@ -44,6 +44,7 @@ export function toSummary(record: AssetLike, today: string): AssetSummary {
   return {
     id: record.id,
     assetNumber: record.assetNumber,
+    labelCode: record.labelCode ?? null,
     name: assetDisplayName(record),
     locationName: record.locationName,
     status: record.status,

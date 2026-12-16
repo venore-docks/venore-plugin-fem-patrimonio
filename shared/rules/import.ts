@@ -1,5 +1,6 @@
 import { ACTIVE_STATUSES, STATUS_LABEL, type AssetFields, type AssetStatus, type CustomFieldDef, type Person } from "../../contracts/types";
 import { parseAssetFields } from "./assets";
+import { normalizeAssetNumber } from "./asset-number";
 import { parseCents } from "./money";
 import { placeKey } from "./places";
 import { normalizeEmail, normalizeForSearch, parseDayLoose } from "./text";
@@ -297,7 +298,7 @@ export function planImport(headers: readonly string[], rows: readonly ImportRow[
     );
     if (!fields.success) errors.push(fields.error.message);
 
-    const assetNumber = fields.success ? fields.data.assetNumber : cell("assetNumber").toUpperCase();
+    const assetNumber = fields.success ? fields.data.assetNumber : normalizeAssetNumber(cell("assetNumber"));
     const legacyTag = fields.success ? fields.data.legacyTag : null;
     if (assetNumber) {
       if (context.takenNumbers.has(assetNumber)) errors.push(`O patrimônio ${assetNumber} já está cadastrado.`);

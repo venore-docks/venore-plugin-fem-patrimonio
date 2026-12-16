@@ -518,3 +518,13 @@ export const assetTickets = patrimonioSchema.table(
   },
   (table) => [uniqueIndex("asset_tickets_pair_key").on(table.assetId, table.ticketId), index("asset_tickets_ticket_idx").on(table.ticketId)],
 );
+
+// Aparência dos códigos nas telas (configuração da instituição, uma linha só, `id = 'main'`): o tom do selo da
+// etiqueta e o do número de patrimônio (shared/rules/badges.ts). Sem linha, valem os padrões. É configuração, não
+// registro: a linha é regravada.
+export const displaySettings = patrimonioSchema.table("display_settings", {
+  id: text("id").primaryKey().default("main"),
+  labelTone: text("label_tone").notNull().default("primary"),
+  assetNumberTone: text("asset_number_tone").notNull().default("neutral"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

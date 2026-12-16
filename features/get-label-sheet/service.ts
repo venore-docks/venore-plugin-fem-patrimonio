@@ -4,6 +4,7 @@ import type { LabelBatchDetail, LabelBatchSummary } from "../../contracts/types"
 import type { SectorAccess } from "../../shared/sector-access";
 import { failure, ok } from "../../shared/results";
 import { findBatch, listBatchLabels, listBatches } from "../../shared/stores/label-store";
+import { formatAssetNumber } from "../../shared/rules/asset-number";
 
 export async function listLabelBatches(access: SectorAccess): Promise<OperationResult<LabelBatchSummary[]>> {
   const batches = await listBatches(access.sector.id);
@@ -21,6 +22,6 @@ export async function getLabelBatch(access: SectorAccess, batchId: number): Prom
     sectorId: batch.sectorId,
     createdAt: batch.createdAt.toISOString(),
     createdByName: batch.createdByName,
-    labels: labels.map((label) => ({ code: label.code, targetLabel: label.targetType ? (label.assetNumber ?? "Em uso") : null })),
+    labels: labels.map((label) => ({ code: label.code, targetLabel: label.targetType ? (label.assetNumber ? formatAssetNumber(label.assetNumber) : "Em uso") : null })),
   });
 }

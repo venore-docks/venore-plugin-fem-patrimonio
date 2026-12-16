@@ -117,11 +117,11 @@ export async function listAssetEvents(assetId: string): Promise<EventRow[]> {
   return db.select().from(assetEvents).where(eq(assetEvents.assetId, assetId)).orderBy(desc(assetEvents.seq));
 }
 
-export type SectorEvent = { event: EventRow; assetNumber: string; categoryName: string; brand: string; model: string };
+export type SectorEvent = { event: EventRow; assetNumber: string; labelCode: string | null; categoryName: string; brand: string; model: string };
 
 function sectorEvents() {
   return db
-    .select({ event: assetEvents, assetNumber: assets.assetNumber, categoryName: assetCategories.name, brand: assets.brand, model: assets.model })
+    .select({ event: assetEvents, assetNumber: assets.assetNumber, labelCode: assets.labelCode, categoryName: assetCategories.name, brand: assets.brand, model: assets.model })
     .from(assetEvents)
     .innerJoin(assets, eq(assetEvents.assetId, assets.id))
     .innerJoin(assetCategories, eq(assets.categoryId, assetCategories.id));

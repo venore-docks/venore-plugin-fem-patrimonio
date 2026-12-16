@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { getPluginAdminPageData } from "@venore/plugin-sdk/admin";
 import { AdminAccessDenied, AdminPageHeader, Button } from "@venore/plugin-sdk/ui";
+import { badgeSettingsForViewer } from "../../features/manage-display/handler";
 import { listPlaceAdminsHandler } from "../../features/manage-places/handler";
 import { listSectorsForAdminHandler } from "../../features/manage-sectors/handler";
 import { HOME } from "../../shared/links";
+import { BadgeSettingsAdmin } from "../ui/badge-settings";
 import { PlaceAdmins } from "../ui/place-admins";
 import { SectorsAdmin } from "../ui/sectors-admin";
 
@@ -17,7 +19,7 @@ export default async function PatrimonioAdminPage() {
   if (!gate.granted) {
     return <AdminAccessDenied message="Você não tem permissão para administrar o Patrimônio." />;
   }
-  const [sectors, placeAdmins] = await Promise.all([listSectorsForAdminHandler(), listPlaceAdminsHandler()]);
+  const [sectors, placeAdmins, badges] = await Promise.all([listSectorsForAdminHandler(), listPlaceAdminsHandler(), badgeSettingsForViewer()]);
   if (!sectors.success) {
     return <p className="text-sm text-destructive">Erro ao carregar os setores: {sectors.error.message}</p>;
   }
@@ -34,6 +36,7 @@ export default async function PatrimonioAdminPage() {
         }
       />
       <SectorsAdmin sectors={sectors.data} />
+      <BadgeSettingsAdmin settings={badges} />
       {placeAdmins.success ? <PlaceAdmins admins={placeAdmins.data} /> : <p className="text-sm text-destructive">Erro ao carregar os administradores de locais: {placeAdmins.error.message}</p>}
     </div>
   );

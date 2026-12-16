@@ -32,6 +32,7 @@ export async function listMyAssets(viewer: Person): Promise<OperationResult<MyAs
         return {
           id: record.id,
           assetNumber: record.assetNumber,
+          labelCode: record.labelCode ?? null,
           name,
           serial: record.serial,
           locationName: record.locationName,

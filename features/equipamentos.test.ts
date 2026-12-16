@@ -127,12 +127,12 @@ describe("etiqueta lida no equipamento", () => {
     world().addLabel("EVCDP3");
     await registerProjector({ labelCode: "EVCDP3" });
     const second = await registerAsset(technician, projectorForm({ assetNumber: "PAT-0703", labelCode: "EVCDP3" }));
-    expect(failureOf(second)).toEqual({ code: "LABEL", message: "A etiqueta EVC-DP3 já está em uso." });
+    expect(failureOf(second)).toEqual({ code: "LABEL", message: "A etiqueta EVCDP3 já está em uso." });
     expect(world().assets).toHaveLength(1);
   });
 
   it("etiqueta que não existe não cadastra nada", async () => {
-    expect(failureOf(await registerAsset(technician, projectorForm({ labelCode: "AAAAAA" })))).toEqual({ code: "LABEL", message: "A etiqueta AAA-AAA não existe." });
+    expect(failureOf(await registerAsset(technician, projectorForm({ labelCode: "AAAAAA" })))).toEqual({ code: "LABEL", message: "A etiqueta AAAAAA não existe." });
     expect(world().assets).toHaveLength(0);
   });
 
@@ -148,6 +148,30 @@ describe("etiqueta lida no equipamento", () => {
 
     expect(failureOf(await linkLabel(technician, { assetId, labelCode: "FGHJKM" })).message).toBe("Este equipamento já tem etiqueta. A etiqueta não se troca.");
     expect(world().label("FGHJKM")).toMatchObject({ targetType: null });
+  });
+
+  it("a edição troca a etiqueta por uma livre do setor; a antiga volta a ficar livre e o histórico guarda a troca", async () => {
+    world().addLabel("EVCDP3");
+    world().addLabel("FGHJKM");
+    const assetId = await registerProjector({ labelCode: "EVCDP3" });
+    const fields = { assetNumber: "PAT-0702", categoryId: projetor.id, brand: "Epson", model: "PowerLite X49", lampHours: "100", lampLifeHours: "3500" };
+
+    expect(failureOf(await editAsset(technician, { assetId, fields, labelCode: "QQQQQQ" }))).toEqual({ code: "LABEL", message: "A etiqueta QQQQQQ não existe." });
+    expect(failureOf(await editAsset(technician, { assetId, fields, labelCode: "EVCDP3" })).code).toBe("NOTHING_CHANGED");
+
+    unwrap(await editAsset(technician, { assetId, fields: { ...fields, assetNumber: "004 512" }, labelCode: "fgh-jkm" }));
+    expect(world().asset(assetId)).toMatchObject({ labelCode: "FGHJKM", assetNumber: "004512" });
+    expect(world().label("FGHJKM")).toMatchObject({ targetType: "asset", targetId: assetId });
+    expect(world().label("EVCDP3")).toMatchObject({ targetType: null, targetId: null });
+    expect(world().eventsOf(assetId)[0].data).toEqual({
+      kind: "edited",
+      changes: [
+        { field: "assetNumber", from: "PAT-0702", to: "004512" },
+        { field: "labelCode", from: "EVCDP3", to: "FGHJKM" },
+      ],
+    });
+    expect(unwrap(await resolveLabel(world().portal(technician), "FGHJKM"))).toMatchObject({ kind: "asset", assetId });
+    expect(unwrap(await resolveLabel(world().portal(technician), "EVCDP3"))).toMatchObject({ kind: "free" });
   });
 });
 

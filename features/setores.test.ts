@@ -205,7 +205,7 @@ describe("cada setor só enxerga o que é dele", () => {
 
     const lasers = world().addCategory("Laser", { sector: impressoras });
     world().addLabel("EVCDP3", ti);
-    expect(failureOf(await registerAsset(other, { ...form, categoryId: lasers.id, labelCode: "EVCDP3" }))).toEqual({ code: "LABEL", message: "A etiqueta EVC-DP3 é de outro setor." });
+    expect(failureOf(await registerAsset(other, { ...form, categoryId: lasers.id, labelCode: "EVCDP3" }))).toEqual({ code: "LABEL", message: "A etiqueta EVCDP3 é de outro setor." });
     expect(world().assets).toHaveLength(0);
   });
 

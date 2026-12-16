@@ -74,6 +74,8 @@ export type Unit = {
   insertEvent(values: NewEventValues): Promise<EventRow>;
   markReversed(eventId: string, byEventId: string): Promise<void>;
   assignLabel(code: string, target: { type: "asset"; id: string }): Promise<void>;
+  /** Solta a etiqueta do alvo: volta a ficar livre (a correção que troca a etiqueta de um equipamento). */
+  releaseLabel(code: string): Promise<void>;
   /** Dos códigos dados, os que já existem. */
   takenLabelCodes(codes: string[]): Promise<string[]>;
   /** Cria o lote do setor com as etiquetas e devolve o número dele. */
@@ -226,6 +228,9 @@ function unitFor(tx: Transaction): Unit {
     },
     async assignLabel(code, target) {
       await tx.update(labels).set({ targetType: target.type, targetId: target.id, assignedAt: new Date() }).where(eq(labels.code, code));
+    },
+    async releaseLabel(code) {
+      await tx.update(labels).set({ targetType: null, targetId: null, assignedAt: null }).where(eq(labels.code, code));
     },
     async takenLabelCodes(codes) {
       if (codes.length === 0) return [];

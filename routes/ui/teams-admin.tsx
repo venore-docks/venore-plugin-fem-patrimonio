@@ -65,7 +65,7 @@ function TeamCard({ team }: { team: TeamListItem }) {
           <span className="min-w-0 flex-1 space-y-0.5">
             <span className="block truncate text-sm font-medium text-foreground">{team.name}</span>
             <span className="block truncate text-xs text-muted-foreground">
-              {[team.assetCount === 1 ? "1 equipamento" : `${team.assetCount} equipamentos`, team.active ? null : "Desativada"].filter(Boolean).join(" · ")}
+              {[team.assetCount === 0 ? "Ainda não responde por nenhum equipamento" : team.assetCount === 1 ? "Responde por 1 equipamento" : `Responde por ${team.assetCount} equipamentos`, team.active ? null : "Desativada"].filter(Boolean).join(" · ")}
             </span>
           </span>
           <Button type="button" variant="outline" size="sm" onClick={() => setRenaming(true)}>

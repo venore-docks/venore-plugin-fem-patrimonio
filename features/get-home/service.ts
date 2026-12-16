@@ -35,6 +35,7 @@ async function assetsBlock(sectorId: string, now: Date): Promise<HomeData["asset
       eventId: row.event.id,
       assetId: row.event.assetId,
       assetNumber: row.assetNumber,
+      labelCode: row.labelCode,
       assetName: assetDisplayName(row),
       // Só o título: os detalhes (e os valores) ficam na ficha.
       title: describeEvent(row.event.data, null, { canSeeCosts: false }, now).title,

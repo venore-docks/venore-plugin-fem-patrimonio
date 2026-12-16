@@ -358,6 +358,9 @@ export function createWorld() {
     async assignLabel(code, target) {
       state.labels = state.labels.map((label) => (label.code === code ? { ...label, targetType: target.type, targetId: target.id, assignedAt: tick() } : label));
     },
+    async releaseLabel(code) {
+      state.labels = state.labels.map((label) => (label.code === code ? { ...label, targetType: null, targetId: null, assignedAt: null } : label));
+    },
     async takenLabelCodes(codes) {
       return codes.filter((code) => state.labels.some((label) => label.code === code));
     },
@@ -426,7 +429,7 @@ export function createWorld() {
   const stockRecord = (item: StockItemRow): StockItemRecord => ({ ...item, locationName: labelOf(item.locationId) });
   const sectorEvent = (event: EventRow): SectorEvent => {
     const asset = record(state.assets.find((item) => item.id === event.assetId) as AssetRow);
-    return { event, assetNumber: asset.assetNumber, categoryName: asset.categoryName, brand: asset.brand, model: asset.model };
+    return { event, assetNumber: asset.assetNumber, labelCode: asset.labelCode, categoryName: asset.categoryName, brand: asset.brand, model: asset.model };
   };
   const eventsOfSector = (sectorId: string) => state.events.filter((event) => state.assets.find((asset) => asset.id === event.assetId)?.sectorId === sectorId).sort((a, b) => b.seq - a.seq);
   const firstSector = () => {

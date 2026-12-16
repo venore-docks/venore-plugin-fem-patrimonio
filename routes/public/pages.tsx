@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ChevronRight, Plus, Wrench } from "lucide-react";
+import { ChevronRight, Pencil, Plus, Wrench } from "lucide-react";
 import { isPluginActive } from "@venore/plugin-sdk";
 import { getCurrentUser } from "@venore/plugin-sdk/auth";
 import { Button, Input, cn } from "@venore/plugin-sdk/ui";
 import { RETIRED, type AssetDetail, type Capability, type Count } from "../../contracts/types";
 import { getAssetHandler } from "../../features/get-asset/handler";
 import { getHomeHandler } from "../../features/get-home/handler";
+import { badgeSettingsForViewer } from "../../features/manage-display/handler";
 import { getLabelBatchHandler, listLabelBatchesHandler } from "../../features/get-label-sheet/handler";
 import { getReportHandler } from "../../features/get-report/handler";
 import { getStockItemHandler } from "../../features/get-stock-item/handler";
@@ -89,6 +90,8 @@ import { ReverseEvent } from "../ui/reverse-event";
 import { StockItemForm } from "../ui/stock-item-form";
 import { StockMovementForm } from "../ui/stock-movement-form";
 import { LabelImage } from "../views/label-image";
+import { AssetCodes, LabelBadge } from "../views/code-badge";
+import { formatAssetNumber } from "../../shared/rules/asset-number";
 import { AssetRow, DataLine, EMPTY_CLASS, Frame, LIST_CLASS, Notice, ROW_CLASS, ROW_LINK_CLASS, SectionTitle, StatusBadge, StockRow, type SectorNav } from "../views/shared";
 
 // Telas do Patrimônio, dentro da casca do portal (menos a folha de impressão, que fica em /ext). Só entra quem atua em
@@ -292,7 +295,7 @@ export async function SuppliersPage() {
 export async function MyAssetsPage() {
   const { access, mine } = await enterLogged(myAssetsHref);
   if (!mine) notFound();
-  const result = await listMyAssetsHandler();
+  const [result, badges] = await Promise.all([listMyAssetsHandler(), badgeSettingsForViewer()]);
   const inPatrimonio = access.sectors.length > 0 || access.isLocationAdmin;
   const frame = { tab: "home" as const, nav: null, title: "Meus equipamentos", width: "medium" as const, back: inPatrimonio ? { href: HOME, label: "Patrimônio" } : undefined };
   if (!result.success) {
@@ -324,8 +327,9 @@ export async function MyAssetsPage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="min-w-0 flex-1 space-y-0.5">
                     <span className="block truncate text-sm font-medium text-foreground">{asset.name}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {[asset.assetNumber, asset.serial ? `série ${asset.serial}` : null, asset.locationName, asset.sectorName].filter(Boolean).join(" · ")}
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                      <AssetCodes labelCode={asset.labelCode} assetNumber={asset.assetNumber} settings={badges} />
+                      <span className="min-w-0 truncate">{[asset.serial ? `série ${asset.serial}` : null, asset.locationName, asset.sectorName].filter(Boolean).join(" · ")}</span>
                     </span>
                     <span className="block truncate text-xs text-muted-foreground">
                       {[asset.viaTeamName ? `Pela equipe ${asset.viaTeamName}` : "Em seu nome", asset.since ? `desde ${formatDay(asset.since.slice(0, 10))}` : null, asset.term?.acceptedAt ? `termo aceito em ${formatDay(asset.term.acceptedAt.slice(0, 10))}` : null]
@@ -356,7 +360,7 @@ export async function MyAssetsPage() {
 export async function SectorHomePage({ params }: { params: SectorParams }) {
   const { setor } = await params;
   const { nav, slug, current } = await enterSector(setor, sectorHref);
-  const result = await getHomeHandler(slug);
+  const [result, badges] = await Promise.all([getHomeHandler(slug), badgeSettingsForViewer()]);
   const frame = { tab: "home" as const, nav, title: current.sector.name };
   if (!result.success) {
     return (
@@ -403,7 +407,7 @@ export async function SectorHomePage({ params }: { params: SectorParams }) {
           {assets.attention.length > 0 ? (
             <ul className={LIST_CLASS}>
               {assets.attention.map((asset) => (
-                <AssetRow key={asset.id} sector={slug} asset={asset} />
+                <AssetRow key={asset.id} sector={slug} asset={asset} badges={badges} />
               ))}
             </ul>
           ) : (
@@ -446,8 +450,11 @@ export async function SectorHomePage({ params }: { params: SectorParams }) {
                 <Link href={assetHref(slug, item.assetId)} className={ROW_LINK_CLASS}>
                   <span className="min-w-0 flex-1 space-y-0.5">
                     <span className="block truncate text-sm font-medium text-foreground">{item.title}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {item.assetNumber} · {item.assetName} · {item.actorName}
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                      <AssetCodes labelCode={item.labelCode} assetNumber={item.assetNumber} settings={badges} />
+                      <span className="min-w-0 truncate">
+                        {item.assetName} · {item.actorName}
+                      </span>
                     </span>
                   </span>
                   <span className="shrink-0 text-xs text-muted-foreground">{formatWhen(item.at)}</span>
@@ -594,7 +601,7 @@ export async function AssetsPage({ params, searchParams }: { params: SectorParam
   const search = first(query.busca) ?? "";
   const locationId = first(query.local) ?? "";
   const filter = parseAssetFilter(first(query.filtro));
-  const [result, catalog] = await Promise.all([listAssetsHandler({ sector: slug, search, locationId, filter: filter.key }), getCatalogHandler(slug)]);
+  const [result, catalog, badges] = await Promise.all([listAssetsHandler({ sector: slug, search, locationId, filter: filter.key }), getCatalogHandler(slug), badgeSettingsForViewer()]);
   const frame = { tab: "assets" as const, nav, title: "Equipamentos" };
   if (!result.success) {
     return (
@@ -639,7 +646,7 @@ export async function AssetsPage({ params, searchParams }: { params: SectorParam
         {filter.key !== "todos" && <input type="hidden" name="filtro" value={filter.key} />}
         <label className="space-y-1.5 text-sm">
           <span className="block font-medium text-foreground">Buscar</span>
-          <Input type="search" name="busca" defaultValue={search} placeholder="Patrimônio, modelo, série, local…" maxLength={80} />
+          <Input type="search" name="busca" defaultValue={search} placeholder="Etiqueta, patrimônio, modelo, série, local…" maxLength={80} />
         </label>
         <label className="space-y-1.5 text-sm">
           <span className="block font-medium text-foreground">Local</span>
@@ -670,7 +677,7 @@ export async function AssetsPage({ params, searchParams }: { params: SectorParam
       {list.items.length > 0 ? (
         <ul className={LIST_CLASS}>
           {list.items.map((asset) => (
-            <AssetRow key={asset.id} sector={slug} asset={asset} />
+            <AssetRow key={asset.id} sector={slug} asset={asset} badges={badges} />
           ))}
         </ul>
       ) : (
@@ -844,7 +851,7 @@ export async function EditAssetPage({ params }: { params: AssetParams }) {
   const [result, catalog] = await Promise.all([getAssetHandler(assetId), getCatalogHandler(slug)]);
   if (!result.success || !catalog.success) {
     return (
-      <Frame tab="assets" nav={nav} title="Corrigir cadastro" width="medium" back={{ href: assetsHref(slug), label: "Equipamentos" }}>
+      <Frame tab="assets" nav={nav} title="Editar cadastro" width="medium" back={{ href: assetsHref(slug), label: "Equipamentos" }}>
         <Problem message={!result.success ? result.error.message : !catalog.success ? catalog.error.message : ""} />
       </Frame>
     );
@@ -852,7 +859,7 @@ export async function EditAssetPage({ params }: { params: AssetParams }) {
   const asset = result.data;
   keepInSector(entered, asset.sectorId, (sector) => editAssetHref(sector, asset.id));
   return (
-    <Frame tab="assets" nav={nav} title="Corrigir cadastro" subtitle={`${asset.assetNumber} · as mudanças ficam no histórico`} width="medium" back={{ href: assetHref(slug, asset.id), label: asset.assetNumber }}>
+    <Frame tab="assets" nav={nav} title="Editar cadastro" subtitle={`${asset.name} · as mudanças ficam no histórico`} width="medium" back={{ href: assetHref(slug, asset.id), label: asset.name }}>
       <AssetForm
         sector={slug}
         categories={catalog.data.categories}
@@ -863,7 +870,7 @@ export async function EditAssetPage({ params }: { params: AssetParams }) {
         askLabel={current.hasFeature("labels")}
         editing={{
           assetId: asset.id,
-          hasLabel: Boolean(asset.labelCode),
+          labelCode: asset.labelCode,
           values: {
             assetNumber: asset.assetNumber,
             legacyTag: asset.legacyTag ?? "",
@@ -958,11 +965,12 @@ export async function AssetPage({ params }: { params: AssetParams }) {
   keepInSector(entered, asset.sectorId, (sector) => assetHref(sector, asset.id));
   const retired = asset.status === RETIRED;
   const labelsOn = current.hasFeature("labels");
-  const [catalog, origin, tickets, links] = await Promise.all([
+  const [catalog, origin, tickets, links, badges] = await Promise.all([
     current.can("move") ? getCatalogHandler(slug) : null,
     asset.labelCode ? getSiteOrigin() : null,
     current.hasFeature("tickets") ? getAssetTicketsHandler(asset.id) : [],
     getAssetLinksHandler(asset.id),
+    badgeSettingsForViewer(),
   ]);
   const locations = catalog?.success ? catalog.data.locations : [];
   const lamp = lampText(asset);
@@ -972,16 +980,33 @@ export async function AssetPage({ params }: { params: AssetParams }) {
       tab="assets"
       nav={nav}
       title={asset.name}
-      subtitle={`${asset.assetNumber} · ${asset.locationName}`}
+      subtitle={
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <AssetCodes labelCode={asset.labelCode} assetNumber={asset.assetNumber} settings={badges} />
+          <span>{asset.locationName}</span>
+        </span>
+      }
       back={back}
       actions={
-        current.can("intervene") && !retired ? (
-          <Button asChild>
-            <Link href={interventionHref(slug, asset.id)}>
-              <Wrench className="size-4" />
-              Registrar intervenção
-            </Link>
-          </Button>
+        current.can("registerAssets") || (current.can("intervene") && !retired) ? (
+          <div className="flex flex-wrap gap-2">
+            {current.can("registerAssets") && (
+              <Button variant="outline" asChild>
+                <Link href={editAssetHref(slug, asset.id)}>
+                  <Pencil className="size-4" />
+                  Editar
+                </Link>
+              </Button>
+            )}
+            {current.can("intervene") && !retired && (
+              <Button asChild>
+                <Link href={interventionHref(slug, asset.id)}>
+                  <Wrench className="size-4" />
+                  Registrar intervenção
+                </Link>
+              </Button>
+            )}
+          </div>
         ) : undefined
       }
     >
@@ -1026,7 +1051,7 @@ export async function AssetPage({ params }: { params: AssetParams }) {
               <Datum label="Garantia">{warrantyText(asset, todayIso())}</Datum>
               {asset.maintenance && (asset.maintenance.dueOn || asset.maintenance.supplierName || asset.maintenance.note) && <Datum label="Manutenção">{maintenanceLine(asset.maintenance)}</Datum>}
               {lamp && <Datum label="Lâmpada">{lamp}</Datum>}
-              {(labelsOn || asset.labelCode) && <Datum label="Etiqueta">{asset.labelCode ? <span className="font-mono">{formatLabelCode(asset.labelCode)}</span> : "Sem etiqueta"}</Datum>}
+              {(labelsOn || asset.labelCode) && <Datum label="Etiqueta">{asset.labelCode ? <LabelBadge code={asset.labelCode} settings={badges} /> : "Sem etiqueta"}</Datum>}
             </dl>
             {asset.notes && <p className="text-sm whitespace-pre-line text-muted-foreground">{asset.notes}</p>}
             <AssetMoreActions
@@ -1039,7 +1064,6 @@ export async function AssetPage({ params }: { params: AssetParams }) {
               suppliers={catalog?.success ? catalog.data.suppliers : []}
               maintenance={asset.maintenance}
               canMove={current.can("move")}
-              canEdit={current.can("registerAssets")}
               canLend={current.can("lend")}
             />
           </section>
@@ -1129,7 +1153,7 @@ export async function InterventionPage({ params }: { params: AssetParams }) {
   const asset = result.data;
   keepInSector(entered, asset.sectorId, (sector) => interventionHref(sector, asset.id));
   return (
-    <Frame {...frame} subtitle={`${asset.name} · ${asset.assetNumber} · ${asset.locationName}`} back={{ href: assetHref(slug, asset.id), label: asset.assetNumber }}>
+    <Frame {...frame} subtitle={`${asset.name} · ${formatAssetNumber(asset.assetNumber)} · ${asset.locationName}`} back={{ href: assetHref(slug, asset.id), label: asset.name }}>
       {asset.status === RETIRED ? (
         <Notice>Este equipamento foi baixado. Para registrar uma intervenção, mude a situação dele na ficha.</Notice>
       ) : (

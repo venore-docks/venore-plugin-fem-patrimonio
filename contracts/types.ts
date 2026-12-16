@@ -251,6 +251,7 @@ export type TeamListItem = TeamOption & { members: Person[]; assetCount: number 
 export type MyAsset = {
   id: string;
   assetNumber: string;
+  labelCode: string | null;
   name: string;
   serial: string;
   locationName: string;
@@ -277,6 +278,8 @@ export type CustomFieldValue = { key: string; label: string; value: string };
 export type AssetSummary = {
   id: string;
   assetNumber: string;
+  /** Código da etiqueta QR (o que o atendimento usa), ou null. */
+  labelCode: string | null;
   name: string;
   locationName: string;
   status: AssetStatus;
@@ -343,7 +346,7 @@ export type AssetDetail = {
   events: AssetEventView[];
 };
 
-export type ActivityItem = { eventId: string; assetId: string; assetNumber: string; assetName: string; title: string; actorName: string; at: string };
+export type ActivityItem = { eventId: string; assetId: string; assetNumber: string; labelCode: string | null; assetName: string; title: string; actorName: string; at: string };
 
 /** Início de um setor. Cada bloco é null quando o setor não tem o recurso. */
 export type HomeData = {

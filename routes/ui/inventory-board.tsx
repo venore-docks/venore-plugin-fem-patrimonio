@@ -11,6 +11,7 @@ import { TICKET_ASSET_READ_EVENT } from "../../shared/rules/tickets";
 import { closeInventoryAction, moveAssetAction, scanInventoryAction, unmarkInventoryItemAction, type PatrimonioActionResult } from "../actions";
 import { TicketAssetScanner } from "./ticket-asset-scanner";
 import { UNDO_TOAST_MS } from "./use-run";
+import { formatAssetNumber } from "../../shared/rules/asset-number";
 
 // Conferência de um local em andamento: a pessoa lê as etiquetas (câmera ou código) e a lista se acerta sozinha.
 // Marcar grava direto e oferece "Desfazer". Encerrar transforma a tela em relatório.
@@ -29,7 +30,7 @@ function ItemList({ title, empty, items, sector, action }: { title: string; empt
             <li key={item.assetId} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <span className="min-w-0 flex-1 space-y-0.5">
                 <Link href={assetHref(sector, item.assetId)} className="block truncate text-sm font-medium text-foreground hover:underline">
-                  {item.assetNumber} · {item.name}
+                  {formatAssetNumber(item.assetNumber)} · {item.name}
                 </Link>
                 <span className="block truncate text-xs text-muted-foreground">
                   {[item.fromLocationName ? `Cadastrado em ${item.fromLocationName}` : null, item.foundByName ? `lido por ${item.foundByName}` : null].filter(Boolean).join(" · ") || "Ainda não lido"}
@@ -74,7 +75,7 @@ export function InventoryBoard({ sector, inventory }: { sector: string; inventor
           setLast({ tone: "warning", text: result.error });
           return;
         }
-        const item = `${result.data.assetNumber} · ${result.data.name}`;
+        const item = `${formatAssetNumber(result.data.assetNumber)} · ${result.data.name}`;
         if (result.data.outcome === "found") setLast({ tone: "ok", text: `Encontrado: ${item}` });
         else if (result.data.outcome === "already") setLast({ tone: "ok", text: `Já estava marcado: ${item}` });
         else setLast({ tone: "warning", text: `Fora do lugar: ${item}${result.data.fromLocationName ? ` (cadastrado em ${result.data.fromLocationName})` : ""}` });

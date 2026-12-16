@@ -43,6 +43,13 @@
       "when": 1797391838565,
       "tag": "0005_fase3",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797421715680,
+      "tag": "0006_cores_dos_selos",
+      "breakpoints": true
     }
   ]
 }

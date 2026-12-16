@@ -17,6 +17,7 @@ import {
   type Person,
 } from "../../contracts/types";
 import { daysBetween, formatDay } from "../dates";
+import { normalizeAssetNumber } from "./asset-number";
 import type { Capability } from "../features";
 import { failure, ok } from "../results";
 import { customChanges, parseCustomValues } from "./custom-fields";
@@ -118,7 +119,7 @@ export type FieldsContext = {
 
 /** Lê e valida os campos cadastrais. Cadastro e correção usam a mesma regra. */
 export function parseAssetFields(input: AssetFieldsInput, context: FieldsContext): OperationResult<AssetFields> {
-  const assetNumber = cleanText(input.assetNumber, 40).toUpperCase();
+  const assetNumber = normalizeAssetNumber(cleanText(input.assetNumber, 40));
   if (!assetNumber) return failure("VALIDATION", "Informe o número de patrimônio.");
   if (!context.category) return failure("VALIDATION", "Escolha a categoria.");
   const brand = cleanText(input.brand, 60);
@@ -184,6 +185,7 @@ export function planEdit(
   names: {
     currentCategoryName: string;
     newCategoryName: string;
+    /** Etiqueta nova (já conferida), quando a correção põe ou troca a etiqueta. */
     newLabelCode: string | null;
     /** Nomes das equipes (atual e nova), para o histórico. */
     currentTeamName?: string | null;
@@ -206,12 +208,9 @@ export function planEdit(
     if ((from === "" ? null : from) !== (to === "" ? null : to)) changes.push({ field, from: from === "" ? null : from, to: to === "" ? null : to });
   }
   changes.push(...customChanges(names.customFields ?? [], asset.customValues ?? {}, fields.customValues ?? {}));
-  if (names.newLabelCode) {
-    if (asset.labelCode) return failure("LABEL_TAKEN", "Este equipamento já tem etiqueta. A etiqueta não se troca.");
-    changes.push({ field: "labelCode", from: null, to: names.newLabelCode });
-  }
+  if (names.newLabelCode && names.newLabelCode !== asset.labelCode) changes.push({ field: "labelCode", from: asset.labelCode ?? null, to: names.newLabelCode });
   if (changes.length === 0) return failure("NOTHING_CHANGED", "Nada mudou.");
-  const patch = { ...fields, ...(names.newLabelCode ? { labelCode: names.newLabelCode } : {}) };
+  const patch = { ...fields, ...(names.newLabelCode && names.newLabelCode !== asset.labelCode ? { labelCode: names.newLabelCode } : {}) };
   return ok({ patch, event: { type: "edited", data: { kind: "edited", changes }, laborCents: null } });
 }
 

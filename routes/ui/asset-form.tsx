@@ -8,6 +8,7 @@ import { Button, Input, Textarea } from "@venore/plugin-sdk/ui";
 import { PersonPicker } from "./person-picker";
 import { ACTIVE_STATUSES, STATUS_LABEL, type CategoryOption, type CustomFieldDef, type LocationOption, type SupplierOption, type TeamOption } from "../../contracts/types";
 import { assetHref, assetsHref } from "../../shared/links";
+import { formatAssetNumber } from "../../shared/rules/asset-number";
 import { formatLabelCode } from "../../shared/rules/labels";
 import { editAssetAction, registerAssetAction } from "../actions";
 import { FIELD_CLASS, Field } from "./fields";
@@ -48,7 +49,7 @@ type Props = {
   suppliers: SupplierOption[];
   canSeeCosts: boolean;
   /** Correção: o equipamento e os valores atuais. Ausente = cadastro novo. */
-  editing?: { assetId: string; values: AssetFormValues; hasLabel: boolean };
+  editing?: { assetId: string; values: AssetFormValues; labelCode: string | null };
   /** Cadastro a partir de uma etiqueta lida. */
   scannedLabel?: string | null;
   /** O setor usa etiquetas: o formulário oferece o campo do código. */
@@ -94,7 +95,8 @@ export function AssetForm({ sector, categories, locations, teams, suppliers, can
   const selectedCategory = categories.find((category) => category.id === categoryId);
   const tracksLampHours = selectedCategory?.tracksLampHours ?? false;
   const customFields = selectedCategory?.customFields ?? [];
-  const askLabel = labelsOn && !scannedLabel && !editing?.hasLabel;
+  const askLabel = labelsOn && !scannedLabel;
+  const currentLabel = editing?.labelCode ?? null;
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -129,7 +131,7 @@ export function AssetForm({ sector, categories, locations, teams, suppliers, can
         setError(result.error);
         return;
       }
-      toast.success(editing ? "Cadastro corrigido. A mudança ficou no histórico." : "Equipamento cadastrado.");
+      toast.success(editing ? "Cadastro salvo. A mudança ficou no histórico." : "Equipamento cadastrado.");
       router.push(assetHref(sector, result.data.assetId));
       router.refresh();
     });
@@ -143,8 +145,8 @@ export function AssetForm({ sector, categories, locations, teams, suppliers, can
         </Notice>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Número de patrimônio">
-          <Input name="assetNumber" defaultValue={values?.assetNumber} placeholder="Ex.: PAT-0702" autoCapitalize="characters" maxLength={40} required />
+        <Field label="Número de patrimônio" hint="Os 6 dígitos da plaqueta (000 000).">
+          <Input name="assetNumber" defaultValue={formatAssetNumber(values?.assetNumber)} placeholder="Ex.: 004 512" inputMode="numeric" autoComplete="off" maxLength={40} className="font-mono" required />
         </Field>
         <Field label="Categoria">
           <select name="categoryId" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className={FIELD_CLASS} required>
@@ -253,8 +255,12 @@ export function AssetForm({ sector, categories, locations, teams, suppliers, can
           <CustomField key={`${categoryId}-${field.key}`} field={field} value={values?.customValues[field.key]} />
         ))}
         {askLabel && (
-          <Field label="Etiqueta" optional hint="Só se já colou uma etiqueta livre.">
-            <Input name="labelCode" placeholder="Código da etiqueta colada" autoCapitalize="characters" autoComplete="off" maxLength={12} className="font-mono uppercase" />
+          <Field
+            label="Etiqueta"
+            optional
+            hint={currentLabel ? "Para trocar, digite o código de uma etiqueta livre do setor. A atual volta a ficar livre e a troca fica no histórico." : "Só se já colou uma etiqueta livre."}
+          >
+            <Input name="labelCode" defaultValue={formatLabelCode(currentLabel)} placeholder="Código da etiqueta colada" autoCapitalize="characters" autoComplete="off" maxLength={12} className="font-mono uppercase" />
           </Field>
         )}
       </div>
@@ -268,7 +274,7 @@ export function AssetForm({ sector, categories, locations, teams, suppliers, can
       )}
       <div className="flex flex-wrap items-center gap-4">
         <Button type="submit" disabled={busy}>
-          {busy ? "Salvando…" : editing ? "Salvar correção" : "Cadastrar"}
+          {busy ? "Salvando…" : editing ? "Salvar" : "Cadastrar"}
         </Button>
         <Link href={editing ? assetHref(sector, editing.assetId) : assetsHref(sector)} className="text-sm text-muted-foreground hover:underline">
           Cancelar
