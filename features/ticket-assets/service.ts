@@ -6,7 +6,7 @@ import { assetHref } from "../../shared/links";
 import { failure, ok } from "../../shared/results";
 import { assetDisplayName } from "../../shared/rules/assets";
 import { findAssetIdByCode } from "../../shared/find-asset-by-code";
-import { TICKET_ASSET_NOT_FOUND, TICKET_ASSET_NOT_OPEN, parseTicketRef, ticketAssetIds } from "../../shared/rules/tickets";
+import { TICKET_ASSET_NOT_FOUND, parseTicketRef, ticketAssetIds, ticketBlockMessage, type TicketBlock } from "../../shared/rules/tickets";
 import { findAssetRecord } from "../../shared/stores/asset-store";
 import { findSector } from "../../shared/stores/sector-store";
 import { listAssetTickets, listTicketLinks } from "../../shared/stores/ticket-store";
@@ -17,11 +17,12 @@ import { inTransaction } from "../../shared/stores/unit-of-work";
 // só o que identifica o bem (número, nome, local, setor): nunca valores, responsável ou histórico.
 
 /** O equipamento como aparece num chamado, ou null se ele não pode aparecer (setor sem o recurso, inativo ou baixado). */
-async function ticketAsset(assetId: string): Promise<{ asset: TicketAsset | null; exists: boolean }> {
+async function ticketAsset(assetId: string): Promise<{ asset: TicketAsset | null; exists: boolean; message?: string }> {
   const record = await findAssetRecord(assetId);
   if (!record) return { asset: null, exists: false };
   const sector = await findSector(record.sectorId);
-  if (!sector || !sector.active || !normalizeFeatures(sector.features).includes("tickets") || record.status === RETIRED) return { asset: null, exists: true };
+  const block: TicketBlock | null = !sector || !normalizeFeatures(sector.features).includes("tickets") ? "feature_off" : !sector.active ? "sector_inactive" : record.status === RETIRED ? "retired" : null;
+  if (!sector || block) return { asset: null, exists: true, message: ticketBlockMessage(block ?? "feature_off", sector?.name ?? "do equipamento") };
   return {
     exists: true,
     asset: { id: record.id, assetNumber: record.assetNumber, name: assetDisplayName(record), locationName: record.locationName, sectorName: sector.name, href: assetHref(sector.slug, record.id) },
@@ -34,7 +35,7 @@ export async function findTicketAsset(rawCode: unknown): Promise<OperationResult
   if (!code) return failure("VALIDATION", "Leia a etiqueta ou digite o código do equipamento.");
   if (!assetId) return failure("NOT_FOUND", TICKET_ASSET_NOT_FOUND);
   const found = await ticketAsset(assetId);
-  if (!found.asset) return failure(found.exists ? "NOT_OPEN" : "NOT_FOUND", found.exists ? TICKET_ASSET_NOT_OPEN : TICKET_ASSET_NOT_FOUND);
+  if (!found.asset) return failure(found.exists ? "NOT_OPEN" : "NOT_FOUND", found.exists ? (found.message ?? TICKET_ASSET_NOT_FOUND) : TICKET_ASSET_NOT_FOUND);
   return ok(found.asset);
 }
 

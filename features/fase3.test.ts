@@ -348,12 +348,15 @@ describe("equipamento em chamado do Colabora", () => {
     const closedAdmin = world().access(closed, "admin", [], BIA);
     const printers = world().addCategory("Impressora", { sector: closed });
     const printer = unwrap(await registerAsset(closedAdmin, { assetNumber: "EDT-1", categoryId: printers.id, brand: "HP", model: "M404", locationId: room.id })).assetId;
-    expect(failureOf(await findTicketAsset("EDT-1")).code).toBe("NOT_OPEN");
+    const off = failureOf(await findTicketAsset("EDT-1"));
+    expect(off.code).toBe("NOT_OPEN");
+    expect(off.message).toContain("O setor Editora ainda não liberou");
+    expect(off.message).toContain("Chamados (Colabora)");
     expect(failureOf(await findTicketAsset("NADA-0")).code).toBe("NOT_FOUND");
     expect(failureOf(await findTicketAsset("  ")).code).toBe("VALIDATION");
     const retired = await register("PAT-3");
     unwrap(await changeAssetStatus(admin, { assetId: retired, status: "retired", reason: "Sem conserto" }));
-    expect(failureOf(await findTicketAsset("PAT-3")).code).toBe("NOT_OPEN");
+    expect(failureOf(await findTicketAsset("PAT-3")).message).toContain("foi baixado");
     expect(await getTicketAssets([printer, retired, "nao-existe"])).toEqual([]);
     await world().updateSector(ti.id, { name: ti.name, description: "", features: ti.features, active: false });
     const mine = await register("PAT-4");

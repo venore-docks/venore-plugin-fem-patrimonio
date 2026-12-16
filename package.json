@@ -1,6 +1,6 @@
 {
   "name": "@venore/plugin-fem-patrimonio",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "venore": {
     "key": "patrimonio"
   },

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.1
+
+- Equipamento em chamado do Colabora: a recusa agora diz o motivo. Setor sem o recurso "Chamados (Colabora)" (com o
+  nome do setor e onde ligar), setor desativado e equipamento baixado têm cada um o seu texto. Sem migration.
+
 ## v0.5.0
 
 Infraestrutura tecnológica, fase 3: manutenção com retorno previsto, compra, vínculos, conferência de local e

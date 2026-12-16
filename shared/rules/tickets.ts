@@ -12,6 +12,15 @@ export const MAX_TICKET_ASSETS = 5;
 export const TICKET_ASSET_NOT_FOUND = "Não encontramos um equipamento com este código. Confira a etiqueta ou descreva o equipamento no texto do chamado.";
 export const TICKET_ASSET_NOT_OPEN = "Este equipamento é de um setor que não recebe chamados pela etiqueta. Descreva o equipamento no texto do chamado.";
 
+/** Por que um equipamento achado não pode entrar em chamado (o texto diz o que fazer, sem revelar mais que o setor). */
+export type TicketBlock = "feature_off" | "sector_inactive" | "retired";
+
+export function ticketBlockMessage(block: TicketBlock, sectorName: string): string {
+  if (block === "retired") return "Este equipamento foi baixado e não pode entrar em chamado. Descreva o equipamento no texto do chamado.";
+  if (block === "sector_inactive") return `O setor ${sectorName} está desativado no Patrimônio e não recebe chamados pela etiqueta. Descreva o equipamento no texto do chamado.`;
+  return `O setor ${sectorName} ainda não liberou o equipamento em chamados (administrador do setor: ligue "Chamados (Colabora)" em /admin/patrimonio). Descreva o equipamento no texto do chamado.`;
+}
+
 /**
  * O que a pessoa leu ou digitou, pronto para procurar: o QR traz o endereço inteiro (<portal>/q/<código>), a etiqueta
  * antiga e o número de patrimônio vêm como estão. Devolve o código em maiúsculas, só letras e números.
