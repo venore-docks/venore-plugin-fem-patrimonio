@@ -73,7 +73,8 @@ de tela em português.
   `/admin/patrimonio`): a imagem enviada lá (`label_logo_media_id`, mídia pública do core) ou, sem ela, a logo
   própria da marca do portal. Preto puro: texto e fio em SVG, nunca cor do tema. "Baixar PDF" monta o mesmo desenho no navegador
   (`routes/ui/label-pdf.ts`, `pdf-lib`, posições de `labelPosition`), com a página do papel do modelo (padrão: A4
-  70 × 37 mm).
+  70 × 37 mm). Modelo é folha ou rolo (`kind`); o papel para cortar (`cut`) sai com marcas de corte na margem
+  (`cropMarks`), nunca sobre a etiqueta.
 - **Selos dos códigos** (`routes/views/code-badge.tsx`, `shared/rules/badges.ts`): etiqueta e patrimônio aparecem em
   selos nas listas e na ficha, a etiqueta primeiro. O tom de cada um vem de `display_settings` (uma linha, configurada
   em `/admin/patrimonio`; sem linha, os padrões) e vira tokens do tema; nunca cor literal.

@@ -12,6 +12,10 @@ export const MIN_QR_SYMBOL_MM = 20;
 
 export type LabelTemplate = {
   key: string;
+  /** "sheet": folha (A4); "roll": impressora térmica de rolo, uma etiqueta por página. */
+  kind: "sheet" | "roll";
+  /** Papel adesivo inteiro, para cortar na guilhotina: a folha sai com marcas de corte na margem. */
+  cut: boolean;
   name: string;
   description: string;
   page: { width: number; height: number };
@@ -30,8 +34,10 @@ export type LabelTemplate = {
 export const LABEL_TEMPLATES: readonly LabelTemplate[] = [
   {
     key: "rolo-50x30",
-    name: "Rolo 50 × 30 mm",
-    description: "Impressora térmica de etiquetas: uma etiqueta por página.",
+    kind: "roll",
+    cut: false,
+    name: "50 × 30 mm",
+    description: "Uma etiqueta por página, no tamanho da etiqueta.",
     page: { width: 50, height: 30 },
     label: { width: 50, height: 30 },
     columns: 1,
@@ -44,8 +50,10 @@ export const LABEL_TEMPLATES: readonly LabelTemplate[] = [
   },
   {
     key: "rolo-60x40",
-    name: "Rolo 60 × 40 mm",
-    description: "Impressora térmica de etiquetas: uma etiqueta por página.",
+    kind: "roll",
+    cut: false,
+    name: "60 × 40 mm",
+    description: "Uma etiqueta por página, no tamanho da etiqueta.",
     page: { width: 60, height: 40 },
     label: { width: 60, height: 40 },
     columns: 1,
@@ -58,8 +66,10 @@ export const LABEL_TEMPLATES: readonly LabelTemplate[] = [
   },
   {
     key: "a4-70x37",
-    name: "Folha A4, 24 etiquetas (70 × 37 mm)",
-    description: "3 colunas e 8 linhas, sem espaço entre as etiquetas.",
+    kind: "sheet",
+    cut: false,
+    name: "Picotada, 24 etiquetas de 70 × 37 mm",
+    description: "Folha adesiva já picotada: 3 colunas e 8 linhas, sem espaço entre as etiquetas.",
     page: { width: 210, height: 297 },
     label: { width: 70, height: 37 },
     columns: 3,
@@ -72,8 +82,10 @@ export const LABEL_TEMPLATES: readonly LabelTemplate[] = [
   },
   {
     key: "a4-50x30",
-    name: "Folha A4, 36 etiquetas (50 × 30 mm)",
-    description: "4 colunas e 9 linhas, com margem de 5 mm nas laterais.",
+    kind: "sheet",
+    cut: false,
+    name: "Picotada, 36 etiquetas de 50 × 30 mm",
+    description: "Folha adesiva já picotada: 4 colunas e 9 linhas, com margem de 5 mm nas laterais.",
     page: { width: 210, height: 297 },
     label: { width: 50, height: 30 },
     columns: 4,
@@ -83,6 +95,38 @@ export const LABEL_TEMPLATES: readonly LabelTemplate[] = [
     gapX: 0,
     gapY: 0,
     padding: 1.5,
+  },
+  {
+    key: "a4-corte-50x30",
+    kind: "sheet",
+    cut: true,
+    name: "Para cortar, 27 etiquetas de 50 × 30 mm",
+    description: "Papel adesivo inteiro: 3 colunas e 9 linhas, com marcas de corte na margem para a guilhotina.",
+    page: { width: 210, height: 297 },
+    label: { width: 50, height: 30 },
+    columns: 3,
+    rows: 9,
+    marginTop: 13.5,
+    marginLeft: 30,
+    gapX: 0,
+    gapY: 0,
+    padding: 1.5,
+  },
+  {
+    key: "a4-corte-60x40",
+    kind: "sheet",
+    cut: true,
+    name: "Para cortar, 18 etiquetas de 60 × 40 mm",
+    description: "Papel adesivo inteiro: 3 colunas e 6 linhas, com marcas de corte na margem para a guilhotina.",
+    page: { width: 210, height: 297 },
+    label: { width: 60, height: 40 },
+    columns: 3,
+    rows: 6,
+    marginTop: 28.5,
+    marginLeft: 15,
+    gapX: 0,
+    gapY: 0,
+    padding: 2,
   },
 ];
 
@@ -157,6 +201,47 @@ export function labelPosition(template: LabelTemplate, index: number): { left: n
   const column = index % template.columns;
   const row = Math.floor(index / template.columns);
   return { left: round(template.marginLeft + column * (template.label.width + template.gapX)), top: round(template.marginTop + row * (template.label.height + template.gapY)) };
+}
+
+/** Distância entre a marca de corte e a etiqueta (a marca não encosta no que vai ser cortado). */
+export const CROP_MARK_OFFSET_MM = 2;
+/** Comprimento máximo da marca, e a faixa da beira do papel que a impressora não alcança (a marca fica fora dela). */
+export const CROP_MARK_LENGTH_MM = 5;
+export const PRINTER_EDGE_MM = 4;
+const CROP_MARK_MIN_MM = 3;
+
+export type CropMark = { x1: number; y1: number; x2: number; y2: number };
+
+/**
+ * As marcas de corte da folha (em mm, a partir do canto): traços curtos na margem, fora da grade de etiquetas, um em
+ * cada linha de corte (cada borda de coluna em cima e embaixo; cada borda de linha à esquerda e à direita). Só no
+ * papel para cortar; o lado com margem curta demais (a impressora não imprime na beira) fica sem marca.
+ */
+export function cropMarks(template: LabelTemplate): CropMark[] {
+  if (!template.cut || template.kind !== "sheet") return [];
+  const { width: w, height: h } = template.label;
+  const left = template.marginLeft;
+  const top = template.marginTop;
+  const right = left + template.columns * w + (template.columns - 1) * template.gapX;
+  const bottom = top + template.rows * h + (template.rows - 1) * template.gapY;
+  const xs = [...new Set(Array.from({ length: template.columns }, (_, column) => left + column * (w + template.gapX)).flatMap((x) => [x, x + w]).map(round))];
+  const ys = [...new Set(Array.from({ length: template.rows }, (_, row) => top + row * (h + template.gapY)).flatMap((y) => [y, y + h]).map(round))];
+  const length = (margin: number) => {
+    const value = Math.min(CROP_MARK_LENGTH_MM, margin - CROP_MARK_OFFSET_MM - PRINTER_EDGE_MM);
+    return value >= CROP_MARK_MIN_MM ? round(value) : 0;
+  };
+  const sides = { top: length(top), bottom: length(template.page.height - bottom), left: length(left), right: length(template.page.width - right) };
+  const marks: CropMark[] = [];
+  const o = CROP_MARK_OFFSET_MM;
+  for (const x of xs) {
+    if (sides.top) marks.push({ x1: x, y1: round(top - o - sides.top), x2: x, y2: round(top - o) });
+    if (sides.bottom) marks.push({ x1: x, y1: round(bottom + o), x2: x, y2: round(bottom + o + sides.bottom) });
+  }
+  for (const y of ys) {
+    if (sides.left) marks.push({ x1: round(left - o - sides.left), y1: y, x2: round(left - o), y2: y });
+    if (sides.right) marks.push({ x1: round(right + o), y1: y, x2: round(right + o + sides.right), y2: y });
+  }
+  return marks;
 }
 
 /** Os códigos divididos em páginas do modelo. */

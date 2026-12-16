@@ -1043,7 +1043,7 @@ export async function AssetPage({ params }: { params: AssetParams }) {
                   {asset.labelCode ? (
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <LabelBadge code={asset.labelCode} settings={badges} />
-                      <a href={assetLabelPrintHref(asset.id)} target="_blank" rel="noreferrer" className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">
+                      <a href={assetLabelPrintHref(asset.id)} className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">
                         Imprimir
                       </a>
                     </span>
@@ -1438,7 +1438,7 @@ export async function LabelBatchPage({ params }: { params: Promise<{ setor: stri
         <div className="flex flex-wrap items-center gap-2">
           {entered.current.can("manageSector") && free > 0 && <DeleteLabelsButton sector={slug} batchId={batch.id} free={free} total={batch.labels.length} listHref={labelsHref(slug)} />}
           <Button asChild>
-            <a href={batchPrintHref(batch.id)} target="_blank" rel="noreferrer">
+            <a href={batchPrintHref(batch.id)}>
               Abrir folha para imprimir
             </a>
           </Button>
@@ -1470,16 +1470,18 @@ export async function LabelPrintPage({ params }: { params: Promise<{ lote: strin
     return { code: label.code, display: formatLabelCode(label.code), qrSrc: qr.src, modules: qr.modules, lines: labelLines(access.sector.name, label.assetNumber) };
   });
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 bg-background p-6 text-foreground print:m-0 print:max-w-none print:p-0">
-      <header className="space-y-1 print:hidden">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Lote {batch.id} · {access.sector.name}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {plural(batch.labels.length, "etiqueta", "etiquetas")}. Imprima em papel adesivo e cole no equipamento. Depois, leia a etiqueta com o celular para cadastrá-lo.
-        </p>
-      </header>
-      <LabelSheet labels={labels.map(({ code, display, qrSrc, lines }) => ({ code, display, qrSrc, lines }))} modules={Math.max(21, ...labels.map((label) => label.modules))} logoUrl={logoUrl} fileName={`etiquetas-lote-${batch.id}`} />
+    <main>
+      <LabelSheet
+        labels={labels.map(({ code, display, qrSrc, lines }) => ({ code, display, qrSrc, lines }))}
+        modules={Math.max(21, ...labels.map((label) => label.modules))}
+        logoUrl={logoUrl}
+        fileName={`etiquetas-lote-${batch.id}`}
+        heading={{
+          title: batch.categoryName ? `Lote ${batch.id} · ${batch.categoryName}` : `Lote ${batch.id}`,
+          meta: access.sector.name,
+          back: { href: batchHref(access.sector.slug, batch.id), label: "Voltar ao lote" },
+        }}
+      />
     </main>
   );
 }
@@ -1513,15 +1515,20 @@ export async function AssetLabelPrintPage({ params }: { params: Promise<{ assetI
   const sectorName = access.sectors.find((item) => item.sector.id === asset.sectorId)?.sector.name ?? "";
   const [origin, logoUrl] = await Promise.all([getSiteOrigin(), labelLogoUrl()]);
   const qr = qrImage(`${origin}${labelHref(code)}`);
+  const sectorSlug = access.sectors.find((item) => item.sector.id === asset.sectorId)?.sector.slug ?? null;
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 bg-background p-6 text-foreground print:m-0 print:max-w-none print:p-0">
-      <header className="space-y-1 print:hidden">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Etiqueta {formatLabelCode(code)} · {asset.name}
-        </h1>
-        <p className="text-sm text-muted-foreground">Reimpressão da etiqueta deste equipamento: o código e o QR são os mesmos; o texto sai com os dados de agora.</p>
-      </header>
-      <LabelSheet labels={[{ code, display: formatLabelCode(code), qrSrc: qr.src, lines: labelLines(sectorName, formatAssetNumber(asset.assetNumber)) }]} modules={Math.max(21, qr.modules)} logoUrl={logoUrl} fileName={`etiqueta-${code}`} />
+    <main>
+      <LabelSheet
+        labels={[{ code, display: formatLabelCode(code), qrSrc: qr.src, lines: labelLines(sectorName, formatAssetNumber(asset.assetNumber)) }]}
+        modules={Math.max(21, qr.modules)}
+        logoUrl={logoUrl}
+        fileName={`etiqueta-${code}`}
+        heading={{
+          title: `Etiqueta ${formatLabelCode(code)} · ${asset.name}`,
+          meta: "mesmo código e QR, texto com os dados de agora",
+          back: sectorSlug ? { href: assetHref(sectorSlug, asset.id), label: "Voltar ao equipamento" } : undefined,
+        }}
+      />
     </main>
   );
 }

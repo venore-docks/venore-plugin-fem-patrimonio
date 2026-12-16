@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
-import { TEXT_LINE_RATIO, labelLayout, labelPosition, paginate, type LabelTemplate } from "../../shared/rules/label-layout";
+import { TEXT_LINE_RATIO, cropMarks, labelLayout, labelPosition, paginate, type LabelTemplate } from "../../shared/rules/label-layout";
 
 // O PDF da folha de etiquetas, montado no navegador com as mesmas medidas da prévia (shared/rules/label-layout.ts):
 // página do tamanho do papel do modelo (A4 nas folhas), etiquetas nas posições dele. Texto e fio em vetor, preto puro;
@@ -17,6 +17,8 @@ export type PdfLabel = {
 const PT_PER_MM = 72 / 25.4;
 const pt = (mm: number) => mm * PT_PER_MM;
 const BLACK = rgb(0, 0, 0);
+/** Espessura das marcas de corte (fio fino de gráfica). */
+const CROP_MARK_PT = 0.25;
 /** Pixels por milímetro das imagens desenhadas (logo): ~600 dpi. */
 const IMAGE_PX_PER_MM = 24;
 
@@ -114,10 +116,15 @@ export async function buildLabelPdf(input: {
 
   const mostLines = Math.max(0, ...input.labels.map((label) => label.lines.length)) + input.extraLines.length;
   const layout = labelLayout(template, modules, mostLines);
+  const marks = cropMarks(template);
   const pages = paginate<PdfLabel | null>([...Array.from({ length: input.skip }, () => null), ...input.labels], template);
 
   for (const items of pages) {
     const page = pdf.addPage([pt(template.page.width), pt(template.page.height)]);
+    // Marcas de corte na margem, em toda folha do papel para cortar (a grade inteira, mesmo com posições vazias).
+    for (const mark of marks) {
+      page.drawLine({ start: { x: pt(mark.x1), y: page.getHeight() - pt(mark.y1) }, end: { x: pt(mark.x2), y: page.getHeight() - pt(mark.y2) }, thickness: CROP_MARK_PT, color: BLACK });
+    }
     for (const [index, label] of items.entries()) {
       if (!label) continue;
       const { left, top } = labelPosition(template, index);

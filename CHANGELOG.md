@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.8.6
+
+- **Folha de impressão nova**: barra no alto com "Baixar PDF" e "Imprimir" (e o resumo: etiquetas, folhas, setor),
+  ajustes à esquerda e a prévia em papel branco à direita, uma folha por vez, encolhida para caber (a etiqueta de rolo
+  aparece ampliada). Abre na mesma aba, com "Voltar ao lote" / "Voltar ao equipamento".
+- **Começar na etiqueta**: na folha já usada em parte, clica-se na primeira posição livre num mapa da folha.
+- **Folha A4 ou rolo térmico**: a escolha fica no alto dos ajustes. No rolo, o PDF tem uma página por etiqueta, no
+  tamanho dela (50 × 30 ou 60 × 40 mm), e a prévia mostra as etiquetas lado a lado.
+- **Papel para cortar com marcas de corte**: dois modelos novos de papel adesivo inteiro (27 de 50 × 30 mm e 18 de
+  60 × 40 mm), com marcas de corte na margem, fora das etiquetas e longe da beira do papel, alinhadas a cada linha de
+  corte. As folhas picotadas continuam sem marcas.
+
 ## v0.8.5
 
 - **Telas com a mesma largura de menu**: as abas do setor ficam sempre na largura cheia; nas telas curtas (Ler

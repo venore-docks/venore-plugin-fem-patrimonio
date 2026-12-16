@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { Download, Printer } from "lucide-react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { ArrowLeft, Download, Printer } from "lucide-react";
 import { toast } from "sonner";
-import { Button, Input } from "@venore/plugin-sdk/ui";
-import { DEFAULT_TEMPLATE_KEY, LABEL_TEMPLATES, MIN_QR_SYMBOL_MM, TEXT_LINE_RATIO, findTemplate, labelLayout, labelPosition, labelsPerPage, paginate, type LabelTemplate } from "../../shared/rules/label-layout";
+import { Button, Input, cn } from "@venore/plugin-sdk/ui";
+import { DEFAULT_TEMPLATE_KEY, LABEL_TEMPLATES, MIN_QR_SYMBOL_MM, TEXT_LINE_RATIO, cropMarks, findTemplate, labelLayout, labelPosition, labelsPerPage, paginate, type CropMark, type LabelTemplate } from "../../shared/rules/label-layout";
 import { FIELD_CLASS, Field } from "./fields";
 
 // Folha de impressão das etiquetas, montada em milímetros: `@page` com a medida do papel e cada etiqueta posicionada
@@ -22,6 +22,9 @@ type Settings = { template: string; blackLogo: boolean; line: string; skip: numb
 const STORAGE_KEY = "patrimonio.etiquetas.impressao";
 const LINE_MAX = 40;
 const DEFAULT_SETTINGS: Settings = { template: DEFAULT_TEMPLATE_KEY, blackLogo: true, line: "", skip: 0 };
+/** O modelo que entra ao trocar entre folha e rolo. */
+const KIND_DEFAULT: Record<LabelTemplate["kind"], string> = { sheet: DEFAULT_TEMPLATE_KEY, roll: "rolo-50x30" };
+const KIND_LABEL: Record<LabelTemplate["kind"], string> = { sheet: "Folha A4", roll: "Rolo térmico" };
 
 const CHANGE_EVENT = "patrimonio:etiquetas-impressao";
 
@@ -120,7 +123,21 @@ function LabelCell({ label, lines, template, modules, logoUrl, blackLogo }: { la
 }
 
 /** `logoUrl` nulo: a instituição desligou a logo (/admin/patrimonio) ou a marca do portal não tem logo própria. */
-export function LabelSheet({ labels, modules, logoUrl, fileName }: { labels: SheetLabel[]; modules: number; logoUrl: string | null; /** Nome do PDF baixado, sem extensão. */ fileName: string }) {
+export function LabelSheet({
+  labels,
+  modules,
+  logoUrl,
+  fileName,
+  heading,
+}: {
+  labels: SheetLabel[];
+  modules: number;
+  logoUrl: string | null;
+  /** Nome do PDF baixado, sem extensão. */
+  fileName: string;
+  /** Barra de cima: título, um trecho a mais no resumo (depois de etiquetas e folhas) e o "voltar" ao portal. */
+  heading: { title: string; meta?: string; back?: { href: string; label: string } };
+}) {
   const [building, setBuilding] = useState(false);
   // As escolhas ficam no navegador; no servidor (e no primeiro quadro) vale o padrão.
   const stored = useSyncExternalStore(subscribe, readStored, () => null);
@@ -135,6 +152,8 @@ export function LabelSheet({ labels, modules, logoUrl, fileName }: { labels: She
   const skip = perPage > 1 ? Math.min(settings.skip, perPage - 1) : 0;
   const pages = paginate<SheetLabel | null>([...Array.from({ length: skip }, () => null), ...labels], template);
   const update = (patch: Partial<Settings>) => saveSettings({ ...settings, ...patch });
+  const marks = cropMarks(template);
+  const roll = template.kind === "roll";
 
   // O PDF sai com o papel do modelo (A4 nas folhas): abrir e imprimir em tamanho real, sem depender das margens do navegador.
   async function downloadPdf() {
@@ -155,83 +174,211 @@ export function LabelSheet({ labels, modules, logoUrl, fileName }: { labels: She
     }
   }
 
+  const sheets = pages.length;
+  const paperName = template.page.width === 210 && template.page.height === 297 ? "A4" : `${template.page.width} × ${template.page.height} mm`;
+  const summary = [
+    plural(labels.length, "etiqueta", "etiquetas"),
+    perPage > 1 ? plural(sheets, `folha ${paperName}`, `folhas ${paperName}`) : `rolo ${template.label.width} × ${template.label.height} mm`,
+    ...(heading.meta ? [heading.meta] : []),
+  ].join(" · ");
+
   return (
     <>
       <style>{`@media print { @page { size: ${template.page.width}mm ${template.page.height}mm; margin: 0; } html, body { margin: 0; padding: 0; } }`}</style>
 
-      <div className="space-y-4 print:hidden">
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Modelo" hint={template.description} className="min-w-56 flex-1">
-            <select value={template.key} onChange={(event) => update({ template: event.target.value })} className={FIELD_CLASS}>
-              {LABEL_TEMPLATES.map((option) => (
-                <option key={option.key} value={option.key}>
-                  {option.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Linha extra" optional className="min-w-48 flex-1">
-            <Input value={settings.line} onChange={(event) => update({ line: event.target.value.slice(0, LINE_MAX) })} maxLength={LINE_MAX} placeholder="Ex.: Não remova esta etiqueta" />
-          </Field>
-          {perPage > 1 && (
-            <Field label="Etiquetas já usadas da folha" hint="A impressão começa depois delas." className="w-44">
-              <Input type="number" inputMode="numeric" min={0} max={perPage - 1} value={String(skip)} onChange={(event) => update({ skip: Math.max(0, Math.min(perPage - 1, Math.trunc(Number(event.target.value)) || 0)) })} />
-            </Field>
-          )}
-        </div>
-        {logoUrl && (
-          <label className="flex items-center gap-2 text-sm text-foreground">
-            <input type="checkbox" checked={settings.blackLogo} onChange={(event) => update({ blackLogo: event.target.checked })} className="size-4" />
-            Logo em preto
-          </label>
-        )}
-        {layout.qrTooSmall && (
-          <p role="alert" className="text-sm text-warning">
-            Neste modelo o QR fica com {layout.qrSymbol.toFixed(1).replace(".", ",")} mm, abaixo dos {MIN_QR_SYMBOL_MM} mm recomendados: a câmera pode ter dificuldade. Prefira uma etiqueta maior.
-          </p>
-        )}
-        <p className="text-sm text-muted-foreground">
-          O PDF já sai no papel do modelo. Ao imprimir, use tamanho real (100%, sem “ajustar à página”). A prévia abaixo está em tamanho real.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => void downloadPdf()} disabled={building}>
-            <Download className="size-4" />
-            {building ? "Gerando PDF…" : "Baixar PDF para imprimir"}
-          </Button>
-          <Button variant="ghost" onClick={() => window.print()}>
-            <Printer className="size-4" />
-            Imprimir pelo navegador
-          </Button>
-        </div>
-      </div>
+      <div className="min-h-dvh bg-muted/40 text-foreground print:min-h-0 print:bg-transparent">
+        <header className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur print:hidden">
+          <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
+            <div className="min-w-0 space-y-0.5">
+              {heading.back && (
+                <a href={heading.back.href} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+                  <ArrowLeft className="size-3.5 rtl:rotate-180" />
+                  {heading.back.label}
+                </a>
+              )}
+              <h1 className="truncate text-lg font-semibold tracking-tight">{heading.title}</h1>
+              <p className="text-sm text-muted-foreground">{summary}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="ghost" onClick={() => window.print()}>
+                <Printer className="size-4" />
+                Imprimir
+              </Button>
+              <Button onClick={() => void downloadPdf()} disabled={building}>
+                <Download className="size-4" />
+                {building ? "Gerando PDF…" : "Baixar PDF"}
+              </Button>
+            </div>
+          </div>
+        </header>
 
-      <div className="flex flex-col items-start gap-6 overflow-x-auto print:block print:gap-0 print:overflow-visible">
-        {pages.map((page, pageIndex) => (
-          <section
-            key={pageIndex}
-            aria-label={`Página ${pageIndex + 1}`}
-            className="relative shrink-0 border bg-background print:border-0 print:break-after-page"
-            style={{ width: mm(template.page.width), height: mm(template.page.height) }}
-          >
-            {page.map((label, index) => {
-              if (!label) return null;
-              const position = labelPosition(template, index);
-              return (
-                <div
-                  key={label.code}
-                  className="absolute outline outline-1 outline-border/60 print:outline-0"
-                  style={{
-                    left: mm(position.left),
-                    top: mm(position.top),
-                  }}
+        <div className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start print:block print:max-w-none print:p-0">
+          <aside className="space-y-5 rounded-lg border bg-card p-5 lg:sticky lg:top-24 print:hidden">
+            <h2 className="text-sm font-semibold">Ajustes da impressão</h2>
+            <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-1" role="radiogroup" aria-label="Onde imprimir">
+              {(["sheet", "roll"] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  role="radio"
+                  aria-checked={template.kind === kind}
+                  onClick={() => template.kind !== kind && update({ template: KIND_DEFAULT[kind], skip: 0 })}
+                  className={cn("min-h-9 rounded-sm px-2 text-sm font-medium transition-colors", template.kind === kind ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
                 >
-                  <LabelCell label={label} lines={[...label.lines, ...extraLine]} template={template} modules={modules} logoUrl={logoUrl} blackLogo={settings.blackLogo} />
-                </div>
-              );
-            })}
+                  {KIND_LABEL[kind]}
+                </button>
+              ))}
+            </div>
+            <Field label={roll ? "Tamanho da etiqueta" : "Papel"} hint={template.description}>
+              <select value={template.key} onChange={(event) => update({ template: event.target.value, skip: 0 })} className={FIELD_CLASS}>
+                {LABEL_TEMPLATES.filter((option) => option.kind === template.kind).map((option) => (
+                  <option key={option.key} value={option.key}>
+                    {option.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Linha extra" optional hint="Sai em todas as etiquetas, abaixo do setor.">
+              <Input value={settings.line} onChange={(event) => update({ line: event.target.value.slice(0, LINE_MAX) })} maxLength={LINE_MAX} placeholder="Ex.: Não remova esta etiqueta" />
+            </Field>
+            {perPage > 1 && <StartPicker template={template} skip={skip} onChange={(value) => update({ skip: value })} />}
+            {logoUrl && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={settings.blackLogo} onChange={(event) => update({ blackLogo: event.target.checked })} className="size-4" />
+                Logo em preto
+              </label>
+            )}
+            {layout.qrTooSmall && (
+              <p role="alert" className="text-sm text-warning">
+                Neste modelo o QR fica com {layout.qrSymbol.toFixed(1).replace(".", ",")} mm, abaixo dos {MIN_QR_SYMBOL_MM} mm recomendados: a câmera pode ter dificuldade. Prefira uma etiqueta maior.
+              </p>
+            )}
+            <div className="space-y-1.5 border-t pt-4 text-xs text-muted-foreground">
+              <p className="font-medium text-foreground">Para sair no lugar certo</p>
+              {roll ? (
+                <>
+                  <p>O PDF tem uma página por etiqueta, no tamanho dela. Na impressora térmica, escolha o papel de {template.label.width} × {template.label.height} mm e escala 100%.</p>
+                  <p>Se a impressão sair deslocada, calibre o sensor de etiquetas da impressora antes do lote.</p>
+                </>
+              ) : (
+                <>
+                  <p>Abra o PDF e imprima em tamanho real (100%), sem “ajustar à página”.</p>
+                  {template.cut ? (
+                    <p>As marcas na margem mostram onde cortar: alinhe a guilhotina pelas marcas de cada lado.</p>
+                  ) : (
+                    <p>Use a folha picotada do tamanho escolhido. Na dúvida, imprima a primeira folha em papel comum e confira contra ela.</p>
+                  )}
+                </>
+              )}
+            </div>
+          </aside>
+
+          <section aria-label="Prévia da impressão" className={cn("min-w-0 print:block", roll ? "grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4" : "space-y-6 print:space-y-0")}>
+            {pages.map((page, pageIndex) => (
+              <Paper key={pageIndex} template={template} marks={marks} caption={perPage > 1 ? `Folha ${pageIndex + 1} de ${sheets}` : null}>
+                {page.map((label, index) => {
+                  if (!label) return null;
+                  const position = labelPosition(template, index);
+                  return (
+                    <div key={label.code} className="absolute outline-1 outline-muted-foreground/25 outline-dashed print:outline-0" style={{ left: mm(position.left), top: mm(position.top) }}>
+                      <LabelCell label={label} lines={[...label.lines, ...extraLine]} template={template} modules={modules} logoUrl={logoUrl} blackLogo={settings.blackLogo} />
+                    </div>
+                  );
+                })}
+              </Paper>
+            ))}
           </section>
-        ))}
+        </div>
       </div>
     </>
   );
+}
+
+/** O papel é branco de verdade, em qualquer tema: o fundo vem de uma imagem SVG branca (como o preto do texto). */
+const PAPER_IMAGE = `url("data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" preserveAspectRatio="none"><rect width="1" height="1" fill="white"/></svg>')}")`;
+const PX_PER_MM = 96 / 25.4;
+
+/** Uma folha da prévia, reduzida para caber na coluna (na impressão, sempre em tamanho real). */
+function Paper({ template, marks, caption, children }: { template: LabelTemplate; marks: CropMark[]; caption: string | null; children: React.ReactNode }) {
+  const [box, setBox] = useState<HTMLElement | null>(null);
+  const width = useContainerWidth(box);
+  const pageWidth = template.page.width * PX_PER_MM;
+  const pageHeight = template.page.height * PX_PER_MM;
+  // A folha A4 encolhe para caber; a etiqueta de rolo (pequena) aparece ampliada, até 2,5×.
+  const scale = width > 0 ? Math.min(width / pageWidth, 2.5) : 1;
+  return (
+    <figure ref={setBox} className="m-0 space-y-2 print:space-y-0">
+      {caption && <figcaption className="text-xs text-muted-foreground print:hidden">{caption}</figcaption>}
+      <div
+        className="relative overflow-hidden rounded-sm shadow-lg ring-1 ring-border print:!h-auto print:!w-auto print:break-after-page print:overflow-visible print:rounded-none print:shadow-none print:ring-0"
+        style={{ width: pageWidth * scale, height: pageHeight * scale }}
+      >
+        <div
+          className="absolute start-0 top-0 origin-top-left print:static print:!transform-none"
+          style={{ width: mm(template.page.width), height: mm(template.page.height), transform: `scale(${scale})`, backgroundImage: PAPER_IMAGE }}
+        >
+          {children}
+          {marks.length > 0 && (
+            // Marcas de corte em preto puro (SVG), na margem: saem na tela e no papel.
+            <svg aria-hidden className="pointer-events-none absolute inset-0 size-full" viewBox={`0 0 ${template.page.width} ${template.page.height}`}>
+              {marks.map((mark, index) => (
+                <line key={index} x1={mark.x1} y1={mark.y1} x2={mark.x2} y2={mark.y2} stroke="black" strokeWidth={0.1} />
+              ))}
+            </svg>
+          )}
+        </div>
+      </div>
+    </figure>
+  );
+}
+
+function useContainerWidth(element: HTMLElement | null): number {
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return width;
+}
+
+/** Folha de etiquetas já usada em parte: clicar na posição onde a impressão começa (as anteriores ficam em branco). */
+function StartPicker({ template, skip, onChange }: { template: LabelTemplate; skip: number; onChange: (value: number) => void }) {
+  const total = labelsPerPage(template);
+  return (
+    <div className="space-y-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-sm font-medium">Começar na etiqueta</span>
+        <span className="text-xs text-muted-foreground">{skip === 0 ? "folha nova" : `pula ${plural(skip, "usada", "usadas")}`}</span>
+      </div>
+      <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${template.columns}, minmax(0, 1fr))` }} role="radiogroup" aria-label="Posição da primeira etiqueta na folha">
+        {Array.from({ length: total }, (_, index) => {
+          const used = index < skip;
+          const first = index === skip;
+          return (
+            <button
+              key={index}
+              type="button"
+              role="radio"
+              aria-checked={first}
+              aria-label={`Etiqueta ${index + 1}`}
+              onClick={() => onChange(index)}
+              className={cn(
+                "h-5 rounded-sm border text-[0.625rem] leading-none transition-colors",
+                first ? "border-primary bg-primary text-primary-foreground" : used ? "border-dashed bg-muted text-muted-foreground/60" : "bg-background hover:border-ring",
+              )}
+            >
+              {first ? index + 1 : null}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-muted-foreground">Na folha já usada em parte, clique na primeira etiqueta livre.</p>
+    </div>
+  );
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
 }

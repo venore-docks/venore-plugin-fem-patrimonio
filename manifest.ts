@@ -6,7 +6,7 @@ export const patrimonioManifest: PluginManifest = {
   manifestVersion: "1.0.0",
   key: "patrimonio",
   name: "Patrimônio",
-  version: "0.8.5",
+  version: "0.8.6",
   description:
     "Patrimônio por setor: a administração do portal cria os setores (Almoxarifado, Tecnologia, Editora...), escolhe os recursos de cada um e define quem os administra. Cada setor usa o que precisa: equipamentos com ficha e histórico, manutenção, empréstimos, estoque por quantidade, etiquetas QR, valores. O administrador do setor inclui os agentes, libera o que cada um faz e vê os relatórios. Nada se apaga: erros se desfazem com estorno.",
   compatibility: { coreVersion: ">=2.0.0 <3.0.0" },

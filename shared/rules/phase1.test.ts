@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { qrImage } from "../label-image";
-import { LABEL_TEMPLATES, MIN_QR_SYMBOL_MM, QR_QUIET_MODULES, TEXT_LINE_RATIO, findTemplate, labelLayout, labelPosition, labelsPerPage, paginate } from "./label-layout";
+import { LABEL_TEMPLATES, MIN_QR_SYMBOL_MM, QR_QUIET_MODULES, TEXT_LINE_RATIO, findTemplate, cropMarks, labelLayout, labelPosition, labelsPerPage, paginate } from "./label-layout";
 import { normalizeLegacyTag } from "./labels";
 import { mergeMoveData, mergeProblem, mergeReversalData } from "./merges";
 import { cleanPlaceName, locationScope, placeKey, placeLabel, similarPlaces } from "./places";
@@ -159,6 +159,27 @@ describe("etiqueta impressa", () => {
       expect(column).toBeLessThanOrEqual(inner + 0.01);
       expect(layout.qrSide).toBe(plain.qrSide);
     }
+  });
+
+  it("marcas de corte: só no papel para cortar, na margem, fora da etiqueta e longe da beira do papel", () => {
+    expect(cropMarks(findTemplate("a4-70x37"))).toEqual([]);
+    expect(cropMarks(findTemplate("rolo-50x30"))).toEqual([]);
+    const template = findTemplate("a4-corte-50x30");
+    const marks = cropMarks(template);
+    // 4 bordas de coluna × (cima + baixo) + 10 bordas de linha × (esquerda + direita).
+    expect(marks).toHaveLength(4 * 2 + 10 * 2);
+    expect(marks).toContainEqual({ x1: 30, y1: 6.5, x2: 30, y2: 11.5 });
+    expect(marks).toContainEqual({ x1: 182, y1: 13.5, x2: 187, y2: 13.5 });
+    const right = template.marginLeft + template.columns * template.label.width;
+    const bottom = template.marginTop + template.rows * template.label.height;
+    for (const mark of marks) {
+      for (const [x, y] of [[mark.x1, mark.y1], [mark.x2, mark.y2]]) {
+        const inside = x > template.marginLeft - 1 && x < right + 1 && y > template.marginTop - 1 && y < bottom + 1;
+        expect(inside).toBe(false);
+        expect(Math.min(x, y, template.page.width - x, template.page.height - y)).toBeGreaterThanOrEqual(4);
+      }
+    }
+    for (const candidate of LABEL_TEMPLATES.filter((item) => item.cut)) expect(cropMarks(candidate).length).toBeGreaterThan(0);
   });
 
   it("avisa quando o modelo deixa o QR pequeno demais", () => {
