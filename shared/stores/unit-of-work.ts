@@ -1,24 +1,54 @@
 import "server-only";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db, type OperationResult } from "@venore/plugin-sdk";
-import { assetCategories, assetEvents, assets, labelBatches, labels, locations, stockItems, stockMovements } from "../../database/schema";
+import {
+  assetCategories,
+  assetEvents,
+  assets,
+  labelBatches,
+  labels,
+  locationAreas,
+  locationMerges,
+  locations,
+  responsibilityAcceptances,
+  stockItems,
+  stockMovements,
+  teams,
+  units,
+} from "../../database/schema";
 import type { AssetEventData, AssetEventType, AssetFields, AssetPatch, AssetStatus, Person, StockItemFields, StockPlan } from "../../contracts/types";
 import { failure } from "../results";
 import type { AssetRow, EventRow } from "./asset-store";
-import type { CategoryRow, LocationRow } from "./catalog-store";
+import type { CategoryRow } from "./catalog-store";
+import { locationLabelSql, type AreaRow, type LocationRow, type MergeRow, type UnitRow } from "./place-store";
 import type { SectorLabel } from "./label-store";
 import type { StockItemRow, StockMovementRow } from "./stock-store";
+import type { TeamRow } from "./team-store";
 
 // Toda escrita de equipamento e de etiqueta acontece aqui, dentro de UMA transação. O service recebe uma `Unit` (as
 // operações de banco, sem regra) e decide; se devolver falha, nada é gravado. Assim uma mudança nunca fica pela metade
 // e duas pessoas mexendo no mesmo equipamento ao mesmo tempo não se atropelam: `lockAsset` trava a linha até o fim.
 //
 // Ordem das travas, sempre a mesma para não haver impasse: primeiro o equipamento, depois a etiqueta. O item de estoque
-// é travado sozinho (nenhum caso de uso mexe em estoque e equipamento na mesma transação).
+// é travado sozinho (nenhum caso de uso mexe em estoque e equipamento na mesma transação). A mescla de locais trava os
+// dois locais e move os equipamentos com UM `UPDATE ... WHERE location_id = origem`, sem travar equipamento por
+// equipamento (assim não disputa a ordem das travas com quem está movendo um equipamento ao mesmo tempo).
 
-export type NewAssetValues = AssetFields & { sectorId: string; locationId: string; status: AssetStatus; labelCode: string | null };
+export type NewAssetValues = AssetFields & { sectorId: string; locationId: string; status: AssetStatus; labelCode: string | null; responsibleSince?: Date | null };
 export type NewStockMovementValues = StockPlan & { itemId: string; actor: Person; reversesMovementId?: string };
 export type NewEventValues = { assetId: string; type: AssetEventType; data: AssetEventData; laborCents: number | null; actor: Person; reversesEventId?: string };
+export type PlaceValues = { name: string; nameKey: string };
+export type LocationValues = PlaceValues & { unitId: string | null; areaId: string | null; scope: string };
+export type NewMergeValues = {
+  fromLocationId: string;
+  toLocationId: string;
+  fromLabel: string;
+  toLabel: string;
+  assetCount: number;
+  stockItemIds: string[];
+  actor: Person;
+  reversesMergeId?: string;
+};
 
 export type Unit = {
   /** Lê o equipamento e trava a linha até o fim da transação. */
@@ -27,6 +57,8 @@ export type Unit = {
   lockLabel(code: string): Promise<SectorLabel | null>;
   findEvent(eventId: string): Promise<EventRow | null>;
   findLocation(locationId: string): Promise<LocationRow | null>;
+  /** "Unidade · Bloco · Sala" do local, para copiar no histórico. */
+  findLocationLabel(locationId: string): Promise<string | null>;
   findCategory(categoryId: string): Promise<CategoryRow | null>;
   assetNumberTaken(assetNumber: string, exceptAssetId: string | null): Promise<boolean>;
   insertAsset(values: NewAssetValues): Promise<AssetRow>;
@@ -46,6 +78,42 @@ export type Unit = {
   insertStockMovement(values: NewStockMovementValues): Promise<StockMovementRow>;
   findStockMovement(movementId: string): Promise<StockMovementRow | null>;
   markMovementReversed(movementId: string, byMovementId: string): Promise<void>;
+  legacyTagTaken(legacyTag: string, exceptAssetId: string | null): Promise<boolean>;
+  // Locais da instituição
+  findUnit(unitId: string): Promise<UnitRow | null>;
+  insertUnit(values: PlaceValues): Promise<UnitRow>;
+  updateUnit(unitId: string, values: PlaceValues & { active: boolean }): Promise<void>;
+  findArea(areaId: string): Promise<AreaRow | null>;
+  insertArea(values: PlaceValues & { unitId: string | null; scope: string }): Promise<AreaRow>;
+  updateArea(areaId: string, values: PlaceValues & { active: boolean }): Promise<void>;
+  /** Locais ativos em `scope` com esta chave (para recusar duplicado com mensagem clara antes do índice). */
+  activeLocationWithKey(scope: string, nameKey: string, exceptId: string | null): Promise<LocationRow | null>;
+  activeAreaWithKey(scope: string, nameKey: string, exceptId: string | null): Promise<AreaRow | null>;
+  activeUnitWithKey(nameKey: string, exceptId: string | null): Promise<UnitRow | null>;
+  insertLocation(values: LocationValues): Promise<LocationRow>;
+  updateLocation(locationId: string, values: Partial<LocationValues> & { active?: boolean; mergedIntoId?: string | null }): Promise<void>;
+  /** Lê o local e trava a linha até o fim da transação. */
+  lockLocation(locationId: string): Promise<LocationRow | null>;
+  /** Move TODOS os equipamentos de um local para outro e devolve os ids movidos. */
+  moveAllAssets(fromLocationId: string, toLocationId: string): Promise<string[]>;
+  /** Devolve o equipamento ao local de antes, só se ele ainda está onde a mescla deixou. */
+  moveAssetBack(assetId: string, fromLocationId: string, toLocationId: string): Promise<boolean>;
+  /** Move os itens de estoque de um local (todos, ou só os `onlyIds`) e devolve os ids movidos. */
+  moveStockItems(fromLocationId: string, toLocationId: string, onlyIds?: string[]): Promise<string[]>;
+  insertMerge(values: NewMergeValues): Promise<MergeRow>;
+  /** Lê a mescla e trava a linha até o fim da transação. */
+  lockMerge(mergeId: string): Promise<MergeRow | null>;
+  markMergeReversed(mergeId: string, byMergeId: string): Promise<void>;
+  /** Os registros "moved" que a mescla criou e ainda não foram estornados. */
+  listMergeEvents(mergeId: string): Promise<EventRow[]>;
+
+  // Equipes e termo de responsabilidade
+  findTeam(teamId: string): Promise<TeamRow | null>;
+  insertTeam(values: PlaceValues): Promise<TeamRow>;
+  updateTeam(teamId: string, values: PlaceValues & { active: boolean }): Promise<void>;
+  activeTeamWithKey(nameKey: string, exceptId: string | null): Promise<TeamRow | null>;
+  /** `acceptedAt` vem do mesmo relógio de `assets.responsible_since` (o do servidor), para os dois se compararem. */
+  insertAcceptance(values: { assetId: string; person: Person; termText: string; acceptedAt: Date }): Promise<void>;
 };
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -69,6 +137,16 @@ function unitFor(tx: Transaction): Unit {
     async findLocation(locationId) {
       const [row] = await tx.select().from(locations).where(eq(locations.id, locationId)).limit(1);
       return row ?? null;
+    },
+    async findLocationLabel(locationId) {
+      const [row] = await tx
+        .select({ label: locationLabelSql })
+        .from(locations)
+        .leftJoin(units, eq(locations.unitId, units.id))
+        .leftJoin(locationAreas, eq(locations.areaId, locationAreas.id))
+        .where(eq(locations.id, locationId))
+        .limit(1);
+      return row?.label ?? null;
     },
     async findCategory(categoryId) {
       const [row] = await tx.select().from(assetCategories).where(eq(assetCategories.id, categoryId)).limit(1);
@@ -174,6 +252,154 @@ function unitFor(tx: Transaction): Unit {
     },
     async markMovementReversed(movementId, byMovementId) {
       await tx.update(stockMovements).set({ reversedByMovementId: byMovementId }).where(eq(stockMovements.id, movementId));
+    },
+    async legacyTagTaken(legacyTag, exceptAssetId) {
+      const same = eq(assets.legacyTag, legacyTag);
+      const [row] = await tx
+        .select({ id: assets.id })
+        .from(assets)
+        .where(exceptAssetId ? and(same, ne(assets.id, exceptAssetId)) : same)
+        .limit(1);
+      return Boolean(row);
+    },
+    async findUnit(unitId) {
+      const [row] = await tx.select().from(units).where(eq(units.id, unitId)).limit(1);
+      return row ?? null;
+    },
+    async insertUnit(values) {
+      const [row] = await tx.insert(units).values(values).returning();
+      return row;
+    },
+    async updateUnit(unitId, values) {
+      await tx.update(units).set(values).where(eq(units.id, unitId));
+    },
+    async findArea(areaId) {
+      const [row] = await tx.select().from(locationAreas).where(eq(locationAreas.id, areaId)).limit(1);
+      return row ?? null;
+    },
+    async insertArea(values) {
+      const [row] = await tx.insert(locationAreas).values(values).returning();
+      return row;
+    },
+    async updateArea(areaId, values) {
+      await tx.update(locationAreas).set(values).where(eq(locationAreas.id, areaId));
+    },
+    async activeLocationWithKey(scope, nameKey, exceptId) {
+      const same = and(eq(locations.scope, scope), eq(locations.nameKey, nameKey), eq(locations.active, true));
+      const [row] = await tx
+        .select()
+        .from(locations)
+        .where(exceptId ? and(same, ne(locations.id, exceptId)) : same)
+        .limit(1);
+      return row ?? null;
+    },
+    async activeAreaWithKey(scope, nameKey, exceptId) {
+      const same = and(eq(locationAreas.scope, scope), eq(locationAreas.nameKey, nameKey), eq(locationAreas.active, true));
+      const [row] = await tx
+        .select()
+        .from(locationAreas)
+        .where(exceptId ? and(same, ne(locationAreas.id, exceptId)) : same)
+        .limit(1);
+      return row ?? null;
+    },
+    async activeUnitWithKey(nameKey, exceptId) {
+      const same = and(eq(units.nameKey, nameKey), eq(units.active, true));
+      const [row] = await tx
+        .select()
+        .from(units)
+        .where(exceptId ? and(same, ne(units.id, exceptId)) : same)
+        .limit(1);
+      return row ?? null;
+    },
+    async insertLocation(values) {
+      const [row] = await tx.insert(locations).values(values).returning();
+      return row;
+    },
+    async updateLocation(locationId, values) {
+      await tx.update(locations).set(values).where(eq(locations.id, locationId));
+    },
+    async lockLocation(locationId) {
+      const [row] = await tx.select().from(locations).where(eq(locations.id, locationId)).limit(1).for("update");
+      return row ?? null;
+    },
+    async moveAllAssets(fromLocationId, toLocationId) {
+      const rows = await tx
+        .update(assets)
+        .set({ locationId: toLocationId, updatedAt: new Date() })
+        .where(eq(assets.locationId, fromLocationId))
+        .returning({ id: assets.id });
+      return rows.map((row) => row.id).sort();
+    },
+    async moveAssetBack(assetId, fromLocationId, toLocationId) {
+      const rows = await tx
+        .update(assets)
+        .set({ locationId: fromLocationId, updatedAt: new Date() })
+        .where(and(eq(assets.id, assetId), eq(assets.locationId, toLocationId)))
+        .returning({ id: assets.id });
+      return rows.length > 0;
+    },
+    async moveStockItems(fromLocationId, toLocationId, onlyIds) {
+      if (onlyIds && onlyIds.length === 0) return [];
+      const at = eq(stockItems.locationId, fromLocationId);
+      const rows = await tx
+        .update(stockItems)
+        .set({ locationId: toLocationId, updatedAt: new Date() })
+        .where(onlyIds ? and(at, inArray(stockItems.id, onlyIds)) : at)
+        .returning({ id: stockItems.id });
+      return rows.map((row) => row.id).sort();
+    },
+    async insertMerge(values) {
+      const [row] = await tx
+        .insert(locationMerges)
+        .values({
+          fromLocationId: values.fromLocationId,
+          toLocationId: values.toLocationId,
+          fromLabel: values.fromLabel,
+          toLabel: values.toLabel,
+          assetCount: values.assetCount,
+          stockItemIds: values.stockItemIds,
+          actorEmail: values.actor.email,
+          actorName: values.actor.name,
+          reversesMergeId: values.reversesMergeId ?? null,
+        })
+        .returning();
+      return row;
+    },
+    async lockMerge(mergeId) {
+      const [row] = await tx.select().from(locationMerges).where(eq(locationMerges.id, mergeId)).limit(1).for("update");
+      return row ?? null;
+    },
+    async markMergeReversed(mergeId, byMergeId) {
+      await tx.update(locationMerges).set({ reversedByMergeId: byMergeId }).where(eq(locationMerges.id, mergeId));
+    },
+    async listMergeEvents(mergeId) {
+      return tx
+        .select()
+        .from(assetEvents)
+        .where(and(eq(assetEvents.type, "moved"), sql`${assetEvents.data}->>'mergeId' = ${mergeId}`, isNull(assetEvents.reversedByEventId)))
+        .orderBy(asc(assetEvents.assetId));
+    },
+    async findTeam(teamId) {
+      const [row] = await tx.select().from(teams).where(eq(teams.id, teamId)).limit(1);
+      return row ?? null;
+    },
+    async insertTeam(values) {
+      const [row] = await tx.insert(teams).values(values).returning();
+      return row;
+    },
+    async updateTeam(teamId, values) {
+      await tx.update(teams).set(values).where(eq(teams.id, teamId));
+    },
+    async activeTeamWithKey(nameKey, exceptId) {
+      const [row] = await tx
+        .select()
+        .from(teams)
+        .where(and(eq(teams.nameKey, nameKey), eq(teams.active, true), exceptId ? ne(teams.id, exceptId) : undefined))
+        .limit(1);
+      return row ?? null;
+    },
+    async insertAcceptance(values) {
+      await tx.insert(responsibilityAcceptances).values({ assetId: values.assetId, email: values.person.email, name: values.person.name, termText: values.termText, acceptedAt: values.acceptedAt });
     },
   };
 }

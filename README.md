@@ -17,11 +17,12 @@ de equipamentos liga Empréstimos; a editora controla as tiragens no Estoque.
 | **Manutenção** | registrar intervenções (corretiva, preventiva, troca de peça, limpeza, instalação) na ficha |
 | **Empréstimos** | emprestar com prazo, receber de volta, aviso de atraso, filtro "Emprestados" |
 | **Horas de lâmpada** | categorias que controlam horas e vida útil (projetores), com aviso perto do fim |
+| **Termo de responsabilidade** | o responsável por um equipamento lê e aceita o termo em Meus equipamentos |
 | **Etiquetas QR** | lotes de etiquetas para imprimir e colar; o QR abre a ficha ou o cadastro |
 | **Estoque** | itens contados por quantidade: entrada, saída, ajuste de contagem, estoque mínimo |
 | **Valores** | preço de compra, mão de obra e custo do estoque |
 
-Manutenção, Empréstimos, Horas de lâmpada e Etiquetas dependem de Equipamentos. Desligar um recurso esconde as telas
+Manutenção, Empréstimos, Horas de lâmpada, Termo de responsabilidade e Etiquetas dependem de Equipamentos. Desligar um recurso esconde as telas
 dele; os dados continuam guardados.
 
 **Histórico que não se apaga**, em equipamentos e em estoque: erro se desfaz com estorno, que é outro registro.
@@ -32,31 +33,38 @@ dele; os dados continuam guardados.
 |---|---|---|
 | **Quem vê o menu** | RBAC do core: `patrimonio.menu` | o item "Patrimônio" no menu do portal. Só o item: sem vínculo com um setor, `/patrimonio` responde "não encontrado". |
 | **Administração do portal** | RBAC do core: `patrimonio.settings.manage` | `/admin/patrimonio`: criar setores, escolher recursos, definir os administradores. **Não** dá acesso a `/patrimonio`. |
-| **Administrador do setor** | `/admin/patrimonio` (um setor pode ter vários) | tudo que o setor tem, mais **Gestão** (agentes, categorias, locais) e **Relatórios** |
+| **Responsável por equipamentos** | RBAC do core: `patrimonio.meus-equipamentos` | `/patrimonio/meus`: só o que está sob a responsabilidade da própria pessoa (ou de uma equipe dela), sem valores, e o aceite do termo. Não precisa atuar num setor. |
+| **Administrador de locais** | `/admin/patrimonio` | `/patrimonio/locais`: unidades, blocos, locais e mescla de locais duplicados; e as equipes |
+| **Administrador do setor** | `/admin/patrimonio` (um setor pode ter vários) | tudo que o setor tem, mais **Gestão** (agentes, categorias e os campos extras de cada uma), **Relatórios**, importar planilha, criar e corrigir locais e cuidar das equipes |
 | **Agente do setor** | pelo administrador do setor, em Gestão | consulta o setor; o resto é liberado pessoa a pessoa |
 
 Liberações de um agente (só aparecem as que fazem sentido para os recursos do setor): cadastrar e corrigir, registrar
 intervenções, mudar local e situação, emprestar e receber devolução, lançar estoque, gerar etiquetas, ver e informar
 valores.
 
-Os **locais** são uma lista só para a instituição (qualquer administrador de setor os cadastra); as **categorias** são
-de cada setor. Quem lê uma etiqueta de um setor em que não atua fica sabendo só o nome do setor.
+Os **locais** são uma lista só para a instituição, em FEM > Unidade > Bloco > Sala (unidade e bloco opcionais,
+escolhidos de listas). Nomes são comparados sem acento, zeros à esquerda e abreviações, e não se repetem no mesmo
+lugar. As **equipes** também são uma lista só (`/patrimonio/equipes`): respondem junto por equipamentos de qualquer
+setor. As **categorias** são de cada setor, cada uma com os campos extras que o cadastro dela pede. Quem lê uma etiqueta de um setor em que não atua fica sabendo só o nome do setor.
 
 ## Endereços
 
 | Endereço | Tela |
 |---|---|
-| `/admin/patrimonio` | setores, recursos e administradores |
+| `/admin/patrimonio` | setores, recursos, administradores e administradores de locais |
+| `/patrimonio/locais` | locais da instituição, unidades, blocos e mesclas |
+| `/patrimonio/equipes` | equipes da instituição e as pessoas de cada uma |
+| `/patrimonio/meus` | Meus equipamentos (permissão `patrimonio.meus-equipamentos`) |
 | `/patrimonio` | os setores da pessoa (com um só, vai direto para ele) |
 | `/patrimonio/:setor` | início do setor: o que pede atenção |
-| `/patrimonio/:setor/equipamentos` | lista (`?busca=`, `?local=`, `?filtro=`), `/novo`, `/:assetId`, `/:assetId/intervencao`, `/:assetId/editar` |
+| `/patrimonio/:setor/equipamentos` | lista (`?busca=`, `?local=`, `?filtro=`), `/novo`, `/importar` (planilha, só o administrador), `/:assetId`, `/:assetId/intervencao`, `/:assetId/editar` |
 | `/patrimonio/:setor/estoque` | lista (`?busca=`, `?filtro=`), `/novo`, `/:itemId`, `/:itemId/editar` |
 | `/patrimonio/:setor/etiquetas` e `/:lote` | lotes de etiquetas |
-| `/patrimonio/:setor/ler` | digitar o código de uma etiqueta |
+| `/patrimonio/:setor/ler` | ler a etiqueta com a câmera ou digitar o código (também a etiqueta patrimonial antiga) |
 | `/patrimonio/:setor/relatorios` | relatório do setor (`?dias=30|90|365`), só o administrador |
-| `/patrimonio/:setor/gestao` | agentes, categorias e locais, só o administrador |
+| `/patrimonio/:setor/gestao` | agentes e categorias, só o administrador |
 | `/q/:codigo` | o que a etiqueta lida abre (ficha, cadastro ou aviso) |
-| `/ext/patrimonio/etiquetas/:lote` | folha de impressão (sem a casca do portal) |
+| `/ext/patrimonio/etiquetas/:lote` | folha de impressão em milímetros, com modelos e a logo do portal (sem a casca do portal) |
 
 Item no menu do portal: criar no editor de menus do CMS um item do tipo rota, `/patrimonio`, exigindo a permissão
 `patrimonio.menu`, e dar essa permissão (num papel em `/admin/rbac`) a quem atua em algum setor.
@@ -66,7 +74,9 @@ Item no menu do portal: criar no editor de menus do CMS um item do tipo rota, `/
 No core, como os outros plugins: dependência `@venore/plugin-fem-patrimonio` por tag no `package.json`, registros
 regenerados e o plugin ativado em `/admin/plugins`. O core aplica as migrations (schema `patrimonio`) ao instalar.
 Depois: dar `patrimonio.settings.manage` a quem vai criar os setores, criar os setores em `/admin/patrimonio`,
-incluir o administrador de cada um e, se quiser o item no menu, dar `patrimonio.menu` a quem usa.
+incluir o administrador de cada um e, se quiser o item no menu, dar `patrimonio.menu` a quem usa. Para a tela Meus
+equipamentos, dar `patrimonio.meus-equipamentos` aos colaboradores que respondem por equipamentos (e, se eles não
+atuam em setor, um item de menu para `/patrimonio/meus`).
 
 **Vindo da 0.1.0:** os equipamentos, categorias e etiquetas que já existiam passam para um setor "Tecnologia", criado
 pela migration, **sem administrador**. As permissões antigas (`patrimonio.ativos.*`, `patrimonio.custos.ver`,

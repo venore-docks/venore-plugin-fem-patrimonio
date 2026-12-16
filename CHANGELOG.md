@@ -1,5 +1,64 @@
 # Changelog
 
+## v0.4.0
+
+Infraestrutura tecnológica, fase 2: campos por categoria, responsável e importação por planilha.
+
+- **Campos extras por categoria**: em Gestão, cada categoria ganha os campos que o cadastro dela pede a mais (texto,
+  número, data ou lista de opções; obrigatório ou não; até 15). O cadastro e a ficha mostram os campos da categoria
+  do equipamento, e a correção registra no histórico o que mudou, com o nome do campo. Tirar um campo da categoria
+  não apaga o que já foi gravado.
+- **Responsável**: uma pessoa com conta no portal (pelo e-mail) e/ou uma **equipe**. "Quem usa" continua como texto
+  livre, para quem não tem conta. A troca fica no histórico e entra na busca da lista.
+- **Equipes** (`/patrimonio/equipes`): lista única da instituição, cuidada por quem administra os locais ou algum
+  setor. Não se apagam (são desativadas); tirar uma pessoa da equipe apaga o vínculo.
+- **Meus equipamentos** (`/patrimonio/meus`): o que está sob a responsabilidade de quem está logado, em nome próprio
+  ou por uma equipe, de todos os setores e **sem valores**. Abre com a nova permissão do RBAC
+  `patrimonio.meus-equipamentos`, mesmo para quem não atua em setor algum.
+- **Termo de responsabilidade** (novo recurso do setor, opcional): o responsável lê e aceita o termo em Meus
+  equipamentos. O aceite é um registro que só se insere, com o texto lido; deixa de valer quando o responsável muda
+  (a ficha mostra "Termo aceito em" ou "ainda não aceito").
+- **Importar planilha** (`/patrimonio/:setor/equipamentos/importar`, administrador do setor): .xlsx ou .csv, até 500
+  linhas. O arquivo é lido no navegador; o servidor confere tudo com as regras do cadastro e mostra a **prévia**
+  (o que entra e, linha a linha, o que impede). Só então a pessoa importa: entram as linhas certas, numa transação,
+  cada uma com seu registro de cadastro. Categoria, local e equipe são achados pelo nome e nunca criados pela
+  planilha. Há um modelo para baixar, com os campos extras das categorias.
+- Banco: migration `0004_responsaveis`, só com inclusões. Tabelas `teams`, `team_members` e
+  `responsibility_acceptances`; em `assets`: `responsible_email`, `responsible_name`, `team_id`,
+  `responsible_since` e `custom_values` (jsonb); em `asset_categories`: `custom_fields` (jsonb). Os dados
+  existentes não mudam.
+- Endereços `equipes` e `meus` passam a ser reservados (não podem ser endereço de setor).
+- Usa o `fflate` do core para abrir o .xlsx (sem dependência nova).
+
+## v0.3.0
+
+Infraestrutura tecnológica, fase 1: locais, leitura pela câmera e etiqueta impressa.
+
+- **Locais em hierarquia**: FEM > Unidade > Bloco/área > Sala. Unidade e bloco são escolhidos de listas (opcionais:
+  um local pode ficar direto em FEM). Nova tela **`/patrimonio/locais`**, uma só para a instituição.
+- **Nome comparável**: sem acento, maiúsculas, espaços repetidos e zeros à esquerda, com abreviações por extenso
+  (Sl., Lab., Bl., Dep. ...). "Sala 01" e "sl. 1" no mesmo bloco não podem existir duas vezes; enquanto a pessoa
+  digita, a tela mostra os parecidos ("Usar este").
+- **Mescla de locais**: leva equipamentos e itens de estoque do duplicado para o local que fica, com um registro no
+  histórico de cada equipamento; a origem é desativada, nunca apagada. Desfazer (pelo aviso ou pelo histórico de
+  mesclas) devolve o que ainda está onde a mescla deixou. "Possíveis duplicados" aponta os que vieram de antes.
+- **Administrador de locais** (novo papel, em `/admin/patrimonio`): cria unidades e blocos e mescla locais. Quem
+  administra um setor cria e corrige locais. Quem só administra locais entra em `/patrimonio/locais` sem atuar num
+  setor.
+- **Etiqueta patrimonial antiga**: campo próprio no equipamento (único, buscável na lista) e aceito em "Ler etiqueta"
+  e em `/q/<número>`.
+- **Ler com a câmera**: em "Ler etiqueta", câmera traseira com o leitor do navegador (BarcodeDetector) ou, sem ele, a
+  biblioteca `jsqr`; foto da etiqueta como último recurso. Aceita o endereço do QR ou o código. A câmera desliga ao
+  ler, ao fechar e ao sair da tela; sem permissão, a mensagem explica e o cursor volta ao campo do código.
+- **Etiqueta impressa**: folha em milímetros (`@page`) com modelos (rolos 50 × 30 e 60 × 40 mm, A4 com 24 ou 36
+  etiquetas), logo da marca do portal ao lado do QR (nunca sobre), em preto, e uma linha opcional. Margem branca do QR
+  de 4 módulos; a tela avisa se o QR ficar abaixo de 2 cm.
+- Banco: migrations `0002_locais` (`units`, `location_areas`, `location_admins`, `location_merges`; em
+  `locations`: `unit_id`, `area_id`, `scope`, `name_key`, `merged_into_id`; `assets.legacy_tag`) e
+  `0003_locais_sem_area` (sai a coluna `locations.area`, que virou bloco). Os valores antigos de "bloco ou área"
+  viram blocos direto em FEM; as unidades Colégio Erasto Gaertner, Faculdade Fidelis e Lar Menonita são criadas.
+- Nova dependência: `jsqr`.
+
 ## v0.2.1
 
 - Nova permissão `patrimonio.menu`: só mostra o item "Patrimônio" no menu do portal. O item é criado no editor de

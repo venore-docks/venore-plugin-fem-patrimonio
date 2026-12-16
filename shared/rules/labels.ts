@@ -45,6 +45,15 @@ export function drawLabelCodes(count: number, taken: ReadonlySet<string>, random
 
 export const QR_PATH = "/q";
 
+// Etiqueta patrimonial antiga: um código numérico (às vezes com letras) que já estava colado nos bens, sem QR. Fica
+// guardado no equipamento, único na instituição, e entra na busca e em "Ler etiqueta". Guardado como o código de
+// etiqueta: maiúsculas, só letras e números (o "12.345" digitado vira "12345").
+export const LEGACY_TAG_MAX = 20;
+
+export function normalizeLegacyTag(value: unknown): string {
+  return normalizeLabelCode(value).slice(0, LEGACY_TAG_MAX);
+}
+
 export function labelPath(code: string): string {
   return `${QR_PATH}/${code}`;
 }

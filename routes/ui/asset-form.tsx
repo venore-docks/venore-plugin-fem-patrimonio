@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button, Input, Textarea } from "@venore/plugin-sdk/ui";
-import { ACTIVE_STATUSES, STATUS_LABEL, type CategoryOption, type LocationOption } from "../../contracts/types";
+import { ACTIVE_STATUSES, STATUS_LABEL, type CategoryOption, type CustomFieldDef, type LocationOption, type TeamOption } from "../../contracts/types";
 import { assetHref, assetsHref } from "../../shared/links";
 import { formatLabelCode } from "../../shared/rules/labels";
 import { editAssetAction, registerAssetAction } from "../actions";
@@ -14,11 +14,15 @@ import { Notice } from "../views/shared";
 
 export type AssetFormValues = {
   assetNumber: string;
+  legacyTag: string;
   categoryId: string;
   brand: string;
   model: string;
   serial: string;
   custodianName: string;
+  responsibleEmail: string;
+  teamId: string;
+  customValues: Record<string, string>;
   acquiredOn: string;
   warrantyUntil: string;
   purchasePrice: string;
@@ -33,6 +37,8 @@ type Props = {
   categories: CategoryOption[];
   /** Só no cadastro: local e situação iniciais (depois, mudam pela ficha, com registro próprio). */
   locations: LocationOption[];
+  /** Equipes da instituição (responsável pelo equipamento). */
+  teams: TeamOption[];
   canSeeCosts: boolean;
   /** Correção: o equipamento e os valores atuais. Ausente = cadastro novo. */
   editing?: { assetId: string; values: AssetFormValues; hasLabel: boolean };
@@ -43,15 +49,43 @@ type Props = {
 };
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "");
+const CUSTOM_PREFIX = "custom.";
+
+/** Um campo a mais da categoria, no tipo certo. O valor vai com o nome "custom.<chave>". */
+function CustomField({ field, value }: { field: CustomFieldDef; value: string | undefined }) {
+  const name = `${CUSTOM_PREFIX}${field.key}`;
+  return (
+    <Field label={field.label} optional={!field.required}>
+      {field.type === "choice" ? (
+        <select name={name} defaultValue={value ?? ""} className={FIELD_CLASS} required={field.required}>
+          <option value="">Escolha…</option>
+          {field.options.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      ) : field.type === "date" ? (
+        <Input type="date" name={name} defaultValue={value} required={field.required} />
+      ) : field.type === "number" ? (
+        <Input name={name} defaultValue={value?.replace(".", ",")} inputMode="decimal" required={field.required} />
+      ) : (
+        <Input name={name} defaultValue={value} maxLength={200} required={field.required} />
+      )}
+    </Field>
+  );
+}
 
 // Cadastro e correção usam o mesmo formulário. Dá para preencher em pé, na sala, logo depois de colar a etiqueta.
-export function AssetForm({ sector, categories, locations, canSeeCosts, askLabel: labelsOn = true, editing, scannedLabel }: Props) {
+export function AssetForm({ sector, categories, locations, teams, canSeeCosts, askLabel: labelsOn = true, editing, scannedLabel }: Props) {
   const router = useRouter();
   const [busy, startTransition] = useTransition();
   const [categoryId, setCategoryId] = useState(editing?.values.categoryId ?? "");
   const [error, setError] = useState<string | null>(null);
   const values = editing?.values;
-  const tracksLampHours = categories.find((category) => category.id === categoryId)?.tracksLampHours ?? false;
+  const selectedCategory = categories.find((category) => category.id === categoryId);
+  const tracksLampHours = selectedCategory?.tracksLampHours ?? false;
+  const customFields = selectedCategory?.customFields ?? [];
   const askLabel = labelsOn && !scannedLabel && !editing?.hasLabel;
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -59,11 +93,15 @@ export function AssetForm({ sector, categories, locations, canSeeCosts, askLabel
     const form = new FormData(event.currentTarget);
     const fields = {
       assetNumber: text(form, "assetNumber"),
+      legacyTag: text(form, "legacyTag"),
       categoryId,
       brand: text(form, "brand"),
       model: text(form, "model"),
       serial: text(form, "serial"),
       custodianName: text(form, "custodianName"),
+      responsibleEmail: text(form, "responsibleEmail"),
+      teamId: text(form, "teamId"),
+      customValues: Object.fromEntries(customFields.map((field) => [field.key, text(form, `${CUSTOM_PREFIX}${field.key}`)])),
       acquiredOn: text(form, "acquiredOn"),
       warrantyUntil: text(form, "warrantyUntil"),
       purchasePrice: text(form, "purchasePrice"),
@@ -124,7 +162,7 @@ export function AssetForm({ sector, categories, locations, canSeeCosts, askLabel
                 .filter((location) => location.active)
                 .map((location) => (
                   <option key={location.id} value={location.id}>
-                    {location.area ? `${location.area} · ${location.name}` : location.name}
+                    {location.label}
                   </option>
                 ))}
             </select>
@@ -141,10 +179,28 @@ export function AssetForm({ sector, categories, locations, canSeeCosts, askLabel
             </select>
           </Field>
         )}
+        <Field label="Etiqueta patrimonial antiga" optional hint="O código da etiqueta sem QR que já estava colada no bem. Digitado em Ler etiqueta, abre esta ficha.">
+          <Input name="legacyTag" defaultValue={values?.legacyTag} maxLength={30} inputMode="text" autoCapitalize="characters" spellCheck={false} className="font-mono" />
+        </Field>
         <Field label="Número de série" optional>
           <Input name="serial" defaultValue={values?.serial} maxLength={80} className="font-mono" />
         </Field>
-        <Field label="Responsável" optional>
+        <Field label="Responsável" optional hint="E-mail da conta da pessoa no portal. Ela vê o equipamento em Meus equipamentos.">
+          <Input type="email" name="responsibleEmail" defaultValue={values?.responsibleEmail} placeholder="nome@escola" maxLength={200} autoComplete="off" />
+        </Field>
+        <Field label="Equipe responsável" optional>
+          <select name="teamId" defaultValue={values?.teamId ?? ""} className={FIELD_CLASS}>
+            <option value="">Nenhuma</option>
+            {teams
+              .filter((team) => team.active || team.id === values?.teamId)
+              .map((team) => (
+                <option key={team.id} value={team.id}>
+                  {team.name}
+                </option>
+              ))}
+          </select>
+        </Field>
+        <Field label="Quem usa" optional hint="Texto livre, para quem não tem conta no portal.">
           <Input name="custodianName" defaultValue={values?.custodianName} placeholder="Quem usa no dia a dia" maxLength={80} />
         </Field>
         <Field label="Data de aquisição" optional>
@@ -168,6 +224,9 @@ export function AssetForm({ sector, categories, locations, canSeeCosts, askLabel
             </Field>
           </>
         )}
+        {customFields.map((field) => (
+          <CustomField key={`${categoryId}-${field.key}`} field={field} value={values?.customValues[field.key]} />
+        ))}
         {askLabel && (
           <Field label="Etiqueta" optional hint="Só se já colou uma etiqueta livre.">
             <Input name="labelCode" placeholder="Código da etiqueta colada" autoCapitalize="characters" autoComplete="off" maxLength={12} className="font-mono uppercase" />

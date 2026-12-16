@@ -31,6 +31,13 @@ export function parseIsoDay(value: unknown): string | null | undefined {
   return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text ? undefined : text;
 }
 
+/** Dia digitado em AAAA-MM-DD ou DD/MM/AAAA (planilhas). Mesmo retorno de `parseIsoDay`. */
+export function parseDayLoose(value: unknown): string | null | undefined {
+  const text = String(value ?? "").trim();
+  const brazilian = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  return parseIsoDay(brazilian ? `${brazilian[3]}-${brazilian[2].padStart(2, "0")}-${brazilian[1].padStart(2, "0")}` : text);
+}
+
 /** Para comparar e buscar: sem acento, minúsculas, sem espaços nas pontas. */
 export function normalizeForSearch(value: unknown): string {
   return String(value ?? "")

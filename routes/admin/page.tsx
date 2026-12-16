@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { getPluginAdminPageData } from "@venore/plugin-sdk/admin";
 import { AdminAccessDenied, AdminPageHeader, Button } from "@venore/plugin-sdk/ui";
+import { listPlaceAdminsHandler } from "../../features/manage-places/handler";
 import { listSectorsForAdminHandler } from "../../features/manage-sectors/handler";
 import { HOME } from "../../shared/links";
+import { PlaceAdmins } from "../ui/place-admins";
 import { SectorsAdmin } from "../ui/sectors-admin";
 
-// /admin/patrimonio serve só para isto: criar setores, escolher os recursos de cada um e dizer quem o administra.
+// /admin/patrimonio serve só para isto: criar setores, escolher os recursos de cada um, dizer quem o administra e quem
+// administra os locais da instituição.
 // Quem entra é quem tem patrimonio.settings.manage (o gate da seção vem do manifest). O dia a dia (agentes,
 // categorias, locais, relatórios) é do administrador de cada setor, em /patrimonio. Esta permissão NÃO dá acesso a
 // /patrimonio: para usar um setor, a pessoa precisa ser administradora ou agente dele.
@@ -14,7 +17,7 @@ export default async function PatrimonioAdminPage() {
   if (!gate.granted) {
     return <AdminAccessDenied message="Você não tem permissão para administrar o Patrimônio." />;
   }
-  const sectors = await listSectorsForAdminHandler();
+  const [sectors, placeAdmins] = await Promise.all([listSectorsForAdminHandler(), listPlaceAdminsHandler()]);
   if (!sectors.success) {
     return <p className="text-sm text-destructive">Erro ao carregar os setores: {sectors.error.message}</p>;
   }
@@ -31,6 +34,7 @@ export default async function PatrimonioAdminPage() {
         }
       />
       <SectorsAdmin sectors={sectors.data} />
+      {placeAdmins.success ? <PlaceAdmins admins={placeAdmins.data} /> : <p className="text-sm text-destructive">Erro ao carregar os administradores de locais: {placeAdmins.error.message}</p>}
     </div>
   );
 }

@@ -4,7 +4,7 @@
 // de que precisa; dentro do setor, o administrador pode tudo e cada agente recebe as liberações que o administrador
 // marcar. O que a pessoa pode fazer = recurso ligado no setor E (ser administrador OU ter a liberação).
 
-export const SECTOR_FEATURES = ["assets", "maintenance", "loans", "lamp_hours", "stock", "labels", "costs"] as const;
+export const SECTOR_FEATURES = ["assets", "maintenance", "loans", "lamp_hours", "responsibility_term", "stock", "labels", "costs"] as const;
 export type SectorFeature = (typeof SECTOR_FEATURES)[number];
 
 export const FEATURE_INFO: Record<SectorFeature, { label: string; description: string; requires?: SectorFeature }> = {
@@ -12,6 +12,11 @@ export const FEATURE_INFO: Record<SectorFeature, { label: string; description: s
   maintenance: { label: "Manutenção", description: "Intervenções em equipamentos: o que foi feito e como o equipamento ficou.", requires: "assets" },
   loans: { label: "Empréstimos", description: "Emprestar um equipamento a uma pessoa, com data de devolução e aviso de atraso.", requires: "assets" },
   lamp_hours: { label: "Horas de lâmpada", description: "Categorias que controlam as horas de uso da lâmpada (projetores), com aviso perto do fim.", requires: "assets" },
+  responsibility_term: {
+    label: "Termo de responsabilidade",
+    description: "O responsável por um equipamento confirma, em Meus equipamentos, que o recebeu e responde por ele.",
+    requires: "assets",
+  },
   stock: { label: "Estoque", description: "Itens contados por quantidade (materiais, suprimentos, livros): entradas, saídas, ajustes e estoque mínimo." },
   labels: { label: "Etiquetas QR", description: "Lotes de etiquetas para colar nos equipamentos; a leitura abre a ficha.", requires: "assets" },
   costs: { label: "Valores", description: "Valor de compra, mão de obra e custo de entrada no estoque." },

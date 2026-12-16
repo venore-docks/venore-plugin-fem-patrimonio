@@ -2,6 +2,7 @@ import "server-only";
 import type { OperationResult } from "@venore/plugin-sdk";
 import type { Person, SectorAdminView } from "../../contracts/types";
 import { normalizeFeatures, sectorSlug } from "../../shared/features";
+import { RESERVED_SECTOR_SLUGS } from "../../shared/links";
 import type { FindPerson } from "../../shared/people";
 import { failure, ok } from "../../shared/results";
 import { cleanText, isEmail, normalizeEmail, normalizeForSearch } from "../../shared/rules/text";
@@ -51,7 +52,7 @@ export async function saveSector(input: SaveSectorInput): Promise<OperationResul
 
   const base = sectorSlug(name);
   if (!base) return failure("VALIDATION", "O nome do setor precisa de letras ou números.");
-  const taken = new Set(others.map((row) => row.slug));
+  const taken = new Set([...others.map((row) => row.slug), ...RESERVED_SECTOR_SLUGS]);
   let slug = base;
   for (let suffix = 2; taken.has(slug); suffix += 1) slug = `${base}-${suffix}`;
   const created = await insertSector({ slug, name, description, features });

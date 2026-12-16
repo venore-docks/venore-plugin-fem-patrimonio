@@ -75,7 +75,7 @@ export function StockItemForm({ sector, locations, canSeeCosts, editing }: Props
               .filter((location) => location.active || location.id === values?.locationId)
               .map((location) => (
                 <option key={location.id} value={location.id}>
-                  {location.area ? `${location.area} · ${location.name}` : location.name}
+                  {location.label}
                 </option>
               ))}
           </select>

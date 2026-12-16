@@ -15,6 +15,27 @@
       "when": 1797347355588,
       "tag": "0001_setores",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797361172344,
+      "tag": "0002_locais",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797361225337,
+      "tag": "0003_locais_sem_area",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797390332581,
+      "tag": "0004_responsaveis",
+      "breakpoints": true
     }
   ]
 }

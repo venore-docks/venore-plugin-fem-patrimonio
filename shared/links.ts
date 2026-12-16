@@ -13,6 +13,7 @@ export const sectorHref = (sector: string) => `${HOME}/${enc(sector)}`;
 export const readHref = (sector: string) => `${sectorHref(sector)}/ler`;
 export const assetsHref = (sector: string) => `${sectorHref(sector)}/equipamentos`;
 export const newAssetHref = (sector: string, labelCode?: string | null) => `${assetsHref(sector)}/novo${labelCode ? `?etiqueta=${enc(labelCode)}` : ""}`;
+export const importAssetsHref = (sector: string) => `${assetsHref(sector)}/importar`;
 export const assetHref = (sector: string, assetId: string) => `${assetsHref(sector)}/${enc(assetId)}`;
 export const interventionHref = (sector: string, assetId: string) => `${assetHref(sector, assetId)}/intervencao`;
 export const editAssetHref = (sector: string, assetId: string) => `${assetHref(sector, assetId)}/editar`;
@@ -26,6 +27,14 @@ export const batchHref = (sector: string, batchId: number) => `${labelsHref(sect
 export const batchPrintHref = (batchId: number) => `/ext/patrimonio/etiquetas/${batchId}`;
 export const reportHref = (sector: string) => `${sectorHref(sector)}/relatorios`;
 export const manageHref = (sector: string) => `${sectorHref(sector)}/gestao`;
+/** Locais da instituição (uma lista para todos os setores). "locais" não pode ser endereço de setor. */
+export const placesHref = `${HOME}/locais`;
+/** Endereços sob /patrimonio que não são setores (features/manage-sectors não os usa como slug). */
+/** Equipes da instituição (quem responde junto por equipamentos). */
+export const teamsHref = `${HOME}/equipes`;
+/** Os equipamentos sob a responsabilidade de quem está logado (permissão `patrimonio.meus-equipamentos`). */
+export const myAssetsHref = `${HOME}/meus`;
+export const RESERVED_SECTOR_SLUGS: readonly string[] = ["locais", "meus", "equipes"];
 /** O endereço que vai no QR. Não tem setor: a etiqueta sabe de que setor é. */
 export const labelHref = (code: string) => labelPath(code);
 

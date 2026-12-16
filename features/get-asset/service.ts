@@ -7,7 +7,9 @@ import { todayIso } from "../../shared/dates";
 import { failure, ok } from "../../shared/results";
 import { assetDisplayName, assetWarnings, reversalCapability } from "../../shared/rules/assets";
 import { assetCosts, describeEvent } from "../../shared/rules/events";
+import { customFieldValues, normalizeCustomDefs, normalizeCustomValues } from "../../shared/rules/custom-fields";
 import { findAssetRecord, listAssetEvents } from "../../shared/stores/asset-store";
+import { latestAcceptances } from "../../shared/stores/team-store";
 
 export type GetAssetResult = OperationResult<AssetDetail>;
 
@@ -17,8 +19,11 @@ export async function getAsset(access: SectorAccess, assetId: string, now: Date 
   const record = await findAssetRecord(assetId);
   const outside = outsideSector(access, record, ASSET_NOT_FOUND);
   if (outside || !record) return outside ?? failure("NOT_FOUND", ASSET_NOT_FOUND);
-  const events = await listAssetEvents(assetId);
+  const usesTerm = access.hasFeature("responsibility_term") && Boolean(record.responsibleEmail);
+  const [events, acceptances] = await Promise.all([listAssetEvents(assetId), usesTerm ? latestAcceptances([assetId], record.responsibleEmail as string) : new Map<string, Date>()]);
   const canSeeCosts = access.can("viewCosts");
+  const customValues = normalizeCustomValues(record.customValues);
+  const accepted = acceptances.get(assetId);
 
   return ok({
     id: record.id,
@@ -34,6 +39,13 @@ export async function getAsset(access: SectorAccess, assetId: string, now: Date 
     locationId: record.locationId,
     locationName: record.locationName,
     custodianName: record.custodianName,
+    responsibleEmail: record.responsibleEmail,
+    responsibleName: record.responsibleName,
+    teamId: record.teamId,
+    teamName: record.teamName,
+    customValues,
+    customFields: customFieldValues(normalizeCustomDefs(record.categoryFields), customValues),
+    acceptedAt: accepted && (!record.responsibleSince || accepted >= record.responsibleSince) ? accepted.toISOString() : null,
     acquiredOn: record.acquiredOn,
     warrantyUntil: record.warrantyUntil,
     status: record.status,
@@ -43,6 +55,7 @@ export async function getAsset(access: SectorAccess, assetId: string, now: Date 
     loanDueOn: record.loanDueOn,
     notes: record.notes,
     labelCode: record.labelCode,
+    legacyTag: record.legacyTag,
     warnings: assetWarnings(record, todayIso(now)),
     purchasePriceCents: canSeeCosts ? record.purchasePriceCents : null,
     costs: canSeeCosts ? assetCosts(record.purchasePriceCents, events) : null,

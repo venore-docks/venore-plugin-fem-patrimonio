@@ -15,10 +15,13 @@ de tela em português.
 - **Setores.** Tudo é de um setor (`sectors`): categorias, equipamentos, lotes de etiquetas, itens de estoque. O setor
   tem `features` (recursos ligados: `shared/features.ts`) e pessoas (`sector_members`: `admin` ou `agent` com
   `grants`). `capabilitiesFor(features, role, grants)` diz o que a pessoa pode: recurso ligado E (administrador OU
-  liberação). `/admin/patrimonio` só cria setores, escolhe recursos e define administradores; agentes, categorias,
-  locais e relatórios são do administrador do setor, em `/patrimonio/:setor/gestao`.
-- **Acesso não vem do RBAC.** No core há duas permissões: `patrimonio.menu` (só o item de menu do CMS que leva a
-  `/patrimonio`) e `patrimonio.settings.manage` (abre o admin). Nenhuma dá acesso a `/patrimonio`. Em `/patrimonio` entra quem tem vínculo com algum setor; não há atalho para superadmin.
+  liberação). `/admin/patrimonio` só cria setores, escolhe recursos e define administradores (dos setores e dos locais);
+  agentes, categorias e relatórios são do administrador do setor, em `/patrimonio/:setor/gestao`; locais, em
+  `/patrimonio/locais`.
+- **Acesso não vem do RBAC.** No core há três permissões: `patrimonio.menu` (só o item de menu do CMS que leva a
+  `/patrimonio`), `patrimonio.settings.manage` (abre o admin) e `patrimonio.meus-equipamentos` (abre só
+  `/patrimonio/meus`, com o que é da própria pessoa). Nenhuma dá acesso às telas de setor: nelas entra quem tem
+  vínculo com algum setor; não há atalho para superadmin.
 - **Camadas.** `features/<caso>/handler.ts` pede o setor e a capacidade (`requireSector`, ou `requireAssetSector` /
   `requireStockItemSector` quando a tela manda só o id) e lê o que veio do navegador; `service.ts` recebe o
   `SectorAccess`, decide e confere de novo se a linha é do setor (`outsideSector`); as regras puras ficam em
@@ -37,10 +40,33 @@ de tela em português.
   estoque) saem do servidor apenas para quem tem `viewCosts` no setor: o texto de cada registro é montado no servidor
   por `describeEvent` / `describeMovement(..., { canSeeCosts })`. Quem não vê valores também não os informa (o que vier
   é ignorado) e a correção feita por essa pessoa preserva o valor gravado.
+- **Locais** (`shared/rules/places.ts`, `features/manage-places`): FEM (raiz fixa, não é linha) > `units` >
+  `location_areas` > `locations`, unidade e bloco opcionais. Unicidade pela chave `placeKey` (sem acento, zeros e
+  abreviações) dentro do `scope` (`<unidade>/<bloco>`), índice parcial só entre ativos. Mescla (`location_merges`)
+  move equipamentos (um `moved` com `mergeId` cada, que só se desfaz desfazendo a mescla) e itens de estoque, e
+  desativa a origem (`merged_into_id`). Quem administra locais está em `location_admins` (`Access.isLocationAdmin`);
+  administrador de setor cria e corrige locais (`requirePlaces("edit" | "manage")`).
 - **Etiqueta** (`shared/rules/labels.ts`): 6 caracteres de um alfabeto sem os pares que se confundem. Nasce livre, num
   lote; é ligada a um alvo uma vez e nunca troca. O QR leva só `<portal>/q/<código>`. O plugin lê apenas as etiquetas
   que ele gerou. O lote é de um setor e a etiqueta só se liga a equipamento desse setor. `labels.target_type` já
   prevê outros alvos (item de estoque ainda não tem etiqueta).
+- **Campos extras** (`shared/rules/custom-fields.ts`): `asset_categories.custom_fields` define (chave fixa, rótulo
+  que pode mudar); `assets.custom_values` guarda texto por chave (data AAAA-MM-DD, número com ponto). Valor de campo
+  que saiu da categoria fica gravado e some da tela. No histórico: `custom.<chave>` com o rótulo copiado
+  (`FieldChange.label`).
+- **Responsável** (`shared/responsible.ts`): pessoa com conta no portal (`responsible_email`/`_name`) e/ou equipe
+  (`team_id`); `responsible_since` anda junto com os dois. Equipes (`teams`, `team_members`) são da instituição,
+  como os locais (`requirePlaces("edit")`); a equipe é desativada, o membro é apagado (configuração).
+  `custodian_name` é só "Quem usa", texto livre.
+- **Meus equipamentos** (`features/my-assets`): porta pelo RBAC (`patrimonio.meus-equipamentos`,
+  `requireMyAssets`), não pelo setor. Devolve só o que é da pessoa (ou de equipe dela), sem valores; equipamento de
+  outro responde "não encontrado". Termo (`shared/rules/responsibility.ts`, recurso `responsibility_term`): o
+  aceite só se insere e vale se `accepted_at >= responsible_since` (os dois do relógio do servidor, passado como
+  `now`).
+- **Importação** (`shared/rules/import.ts`, `features/import-assets`): a tela lê o arquivo
+  (`routes/ui/sheet-read.ts`) e manda a tabela; `planImport` confere com `parseAssetFields`; prévia e confirmação
+  usam o mesmo plano, e a confirmação grava as linhas certas numa transação. Nada é criado pelo nome (categoria,
+  local, equipe).
 - **Empréstimo** (`planLoan`/`planReturn`): `assets.loaned_to` e `loan_due_on`; atraso é aviso, não situação. Não se
   dá baixa em equipamento emprestado.
 - **Estoque** (`shared/rules/stock.ts`): o saldo (`stock_items.quantity`) só muda junto com uma movimentação, com o
@@ -71,7 +97,7 @@ powershell -NoProfile -File scripts\verify.ps1
 
 Roda os testes unitários, o `tsc` e o `eslint` do core com este repo apontado como dependência, e devolve o core ao
 estado anterior no fim (`-Only tests|tsc|lint` roda uma etapa só). Os testes dos casos de uso
-(`features/equipamentos.test.ts`, `features/setores.test.ts`) usam um banco em memória (`tests/support/fake-world.ts`): cobrem as regras, não a
+(`features/equipamentos.test.ts`, `features/setores.test.ts`, `features/locais.test.ts`, `features/responsaveis.test.ts`) usam um banco em memória (`tests/support/fake-world.ts`): cobrem as regras, não a
 concorrência nem o SQL.
 
 ## Versão

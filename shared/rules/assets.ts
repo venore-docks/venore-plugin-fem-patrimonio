@@ -10,12 +10,16 @@ import {
   type AssetPlan,
   type AssetState,
   type AssetStatus,
+  type CustomFieldDef,
   type FieldChange,
+  type Person,
 } from "../../contracts/types";
 import { daysBetween, formatDay } from "../dates";
 import type { Capability } from "../features";
 import { failure, ok } from "../results";
+import { customChanges, parseCustomValues } from "./custom-fields";
 import { describeEvent } from "./events";
+import { normalizeLegacyTag } from "./labels";
 import { cleanLongText, cleanText, parseInteger, parseIsoDay } from "./text";
 
 // Regras dos equipamentos. Puras: sem banco, sem relógio próprio e sem sessão. Cada mudança é decidida aqui a partir
@@ -60,11 +64,17 @@ export function needsAttention(asset: Watched, today: string): boolean {
 
 export type AssetFieldsInput = {
   assetNumber?: unknown;
+  legacyTag?: unknown;
   categoryId?: unknown;
   brand?: unknown;
   model?: unknown;
   serial?: unknown;
   custodianName?: unknown;
+  /** Valores dos campos a mais da categoria, por chave. */
+  customValues?: unknown;
+  /** E-mail da conta do responsável e equipe: conferidos pelo service (`resolveResponsible`). */
+  responsibleEmail?: unknown;
+  teamId?: unknown;
   acquiredOn?: unknown;
   /** Já em centavos (o handler lê o texto digitado); NaN = inválido. */
   purchasePriceCents?: number | null;
@@ -81,6 +91,12 @@ export type FieldsContext = {
   canSeeCosts: boolean;
   /** Valor pago já gravado (correção por quem não vê valores mantém este). */
   currentPriceCents: number | null;
+  /** Campos a mais da categoria escolhida e os valores já gravados (os de campos que saíram ficam). */
+  customFields?: readonly CustomFieldDef[];
+  currentCustomValues?: Readonly<Record<string, string>>;
+  /** Responsável e equipe já conferidos pelo service (conta no portal, equipe ativa). */
+  responsible?: Person | null;
+  team?: { id: string } | null;
 };
 
 /** Lê e valida os campos cadastrais. Cadastro e correção usam a mesma regra. */
@@ -110,13 +126,21 @@ export function parseAssetFields(input: AssetFieldsInput, context: FieldsContext
     if (Number.isNaN(lampHours) || Number.isNaN(lampLifeHours)) return failure("VALIDATION", "Horas de lâmpada inválidas.");
   }
 
+  const customValues = parseCustomValues(context.customFields ?? [], input.customValues, context.currentCustomValues ?? {});
+  if (!customValues.success) return customValues;
+
   return ok({
     assetNumber,
+    legacyTag: normalizeLegacyTag(input.legacyTag) || null,
     categoryId: context.category.id,
     brand,
     model,
     serial: cleanText(input.serial, 80),
     custodianName: cleanText(input.custodianName, 80),
+    responsibleEmail: context.responsible?.email ?? null,
+    responsibleName: context.responsible?.name ?? "",
+    teamId: context.team?.id ?? null,
+    customValues: customValues.data,
     acquiredOn,
     purchasePriceCents,
     warrantyUntil,
@@ -132,21 +156,33 @@ export function parseInitialStatus(value: unknown): AssetStatus | null {
   return isAssetStatus(value) && value !== RETIRED ? value : null;
 }
 
-const EDITABLE_FIELDS = ["assetNumber", "brand", "model", "serial", "custodianName", "acquiredOn", "purchasePriceCents", "warrantyUntil", "lampHours", "lampLifeHours", "notes"] as const;
+const EDITABLE_FIELDS = ["assetNumber", "legacyTag", "brand", "model", "serial", "custodianName", "acquiredOn", "purchasePriceCents", "warrantyUntil", "lampHours", "lampLifeHours", "notes"] as const;
 
 /** Correção do cadastro: só o que mudou vai para o histórico, com o valor antigo e o novo. */
 export function planEdit(
   asset: AssetState,
   fields: AssetFields,
-  names: { currentCategoryName: string; newCategoryName: string; newLabelCode: string | null },
+  names: {
+    currentCategoryName: string;
+    newCategoryName: string;
+    newLabelCode: string | null;
+    /** Nomes das equipes (atual e nova), para o histórico. */
+    currentTeamName?: string | null;
+    newTeamName?: string | null;
+    /** Campos a mais das duas categorias (para os rótulos no histórico). */
+    customFields?: readonly CustomFieldDef[];
+  },
 ): OperationResult<AssetPlan> {
   const changes: FieldChange[] = [];
   if (asset.categoryId !== fields.categoryId) changes.push({ field: "category", from: names.currentCategoryName, to: names.newCategoryName });
+  if ((asset.responsibleEmail ?? null) !== (fields.responsibleEmail ?? null)) changes.push({ field: "responsible", from: asset.responsibleName || null, to: fields.responsibleName || null });
+  if ((asset.teamId ?? null) !== (fields.teamId ?? null)) changes.push({ field: "team", from: names.currentTeamName ?? null, to: names.newTeamName ?? null });
   for (const field of EDITABLE_FIELDS) {
     const from = asset[field] ?? null;
     const to = fields[field] ?? null;
     if ((from === "" ? null : from) !== (to === "" ? null : to)) changes.push({ field, from: from === "" ? null : from, to: to === "" ? null : to });
   }
+  changes.push(...customChanges(names.customFields ?? [], asset.customValues ?? {}, fields.customValues ?? {}));
   if (names.newLabelCode) {
     if (asset.labelCode) return failure("LABEL_TAKEN", "Este equipamento já tem etiqueta. A etiqueta não se troca.");
     changes.push({ field: "labelCode", from: null, to: names.newLabelCode });
@@ -267,7 +303,9 @@ export function loanText(asset: Pick<AssetState, "loanedTo" | "loanDueOn">): str
 // Estorno
 
 /** Capacidade que desfaz o registro; null = este tipo não se estorna (ou já foi estornado). */
-export function reversalCapability(event: Pick<AssetEventState, "type" | "reversedByEventId">): Capability | null {
+export function reversalCapability(event: Pick<AssetEventState, "type" | "reversedByEventId"> & { data?: AssetEventState["data"] }): Capability | null {
+  // Veio de uma mescla de locais: só se desfaz desfazendo a mescla (o local de antes está desativado).
+  if (event.data?.kind === "moved" && event.data.mergeId) return null;
   if (event.reversedByEventId) return null;
   if (event.type === "intervention") return "intervene";
   if (event.type === "moved" || event.type === "status_changed") return "move";
@@ -282,6 +320,7 @@ export function reversalCapability(event: Pick<AssetEventState, "type" | "revers
 export function planReversal(asset: AssetState, event: AssetEventState, reason: unknown, can: (capability: Capability) => boolean): OperationResult<AssetPlan> {
   if (event.assetId !== asset.id) return failure("NOT_FOUND", "Registro não encontrado.");
   if (event.reversedByEventId) return failure("ALREADY_REVERSED", "Este registro já foi estornado.");
+  if (event.data.kind === "moved" && event.data.mergeId) return failure("NOT_REVERSIBLE", "Esta mudança veio de uma mescla de locais. Para desfazer, desfaça a mescla na tela de locais.");
   const capability = reversalCapability(event);
   if (!capability) return failure("NOT_REVERSIBLE", "Este tipo de registro não se estorna.");
   if (!can(capability)) return failure("FORBIDDEN", "Você não tem liberação para estornar este registro.");

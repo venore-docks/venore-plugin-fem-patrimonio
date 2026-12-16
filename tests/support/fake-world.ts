@@ -1,12 +1,15 @@
 import type { OperationResult } from "@venore/plugin-sdk";
-import type { AgentGrant, MemberRole, Person, SectorFeature } from "../../contracts/types";
+import type { AgentGrant, CustomFieldDef, MemberRole, Person, SectorFeature } from "../../contracts/types";
 import { normalizeFeatures } from "../../shared/features";
 import { sectorAccessFor, type Access, type SectorAccess } from "../../shared/sector-access";
 import type { AssetRecord, AssetRow, EventRow, SectorEvent } from "../../shared/stores/asset-store";
-import type { CategoryRow, LocationRow } from "../../shared/stores/catalog-store";
+import { placeKey, placeLabel } from "../../shared/rules/places";
+import type { CategoryRow } from "../../shared/stores/catalog-store";
 import type { LabelRow, SectorLabel } from "../../shared/stores/label-store";
+import type { AreaRow, LocationPlace, LocationRow, MergeRow, UnitRow } from "../../shared/stores/place-store";
 import type { MemberRow, MemberValues, SectorRow } from "../../shared/stores/sector-store";
 import type { SectorMovement, StockItemRecord, StockItemRow, StockMovementRow } from "../../shared/stores/stock-store";
+import type { AcceptanceRow, TeamMemberRow, TeamRow } from "../../shared/stores/team-store";
 import type { Unit } from "../../shared/stores/unit-of-work";
 
 // Banco de mentira, em memória, para testar os casos de uso sem Postgres. Faz o que a transação de verdade faz no
@@ -27,18 +30,53 @@ type State = {
   labels: LabelRow[];
   batches: { id: number; sectorId: string }[];
   locations: LocationRow[];
+  units: UnitRow[];
+  areas: AreaRow[];
+  merges: MergeRow[];
+  locationAdmins: { email: string; name: string; addedByName: string; createdAt: Date }[];
   categories: CategoryRow[];
   stockItems: StockItemRow[];
   movements: StockMovementRow[];
+  teams: TeamRow[];
+  teamMembers: TeamMemberRow[];
+  acceptances: AcceptanceRow[];
   sequence: number;
 };
 
 export function createWorld() {
-  let state: State = { sectors: [], members: [], assets: [], events: [], labels: [], batches: [], locations: [], categories: [], stockItems: [], movements: [], sequence: 0 };
+  let state: State = {
+    sectors: [],
+    members: [],
+    assets: [],
+    events: [],
+    labels: [],
+    batches: [],
+    locations: [],
+    units: [],
+    areas: [],
+    merges: [],
+    locationAdmins: [],
+    categories: [],
+    stockItems: [],
+    movements: [],
+    teams: [],
+    teamMembers: [],
+    acceptances: [],
+    sequence: 0,
+  };
   let clock = Date.parse("2026-12-01T12:00:00Z");
   const tick = () => new Date((clock += 60_000));
   const nextId = (prefix: string) => `${prefix}-${(state.sequence += 1)}`;
   const sectorOfLabel = (label: LabelRow): SectorLabel => ({ ...label, sectorId: state.batches.find((batch) => batch.id === label.batchId)?.sectorId ?? "?" });
+  const place = (location: LocationRow): LocationPlace => {
+    const unitName = state.units.find((item) => item.id === location.unitId)?.name ?? null;
+    const areaName = state.areas.find((item) => item.id === location.areaId)?.name ?? null;
+    return { ...location, unitName, areaName, label: placeLabel({ unitName, areaName, name: location.name }) };
+  };
+  const labelOf = (locationId: string | null) => {
+    const location = state.locations.find((item) => item.id === locationId);
+    return location ? place(location).label : null;
+  };
   const newBatch = (sectorId: string) => {
     const id = state.batches.length + 1;
     state.batches.push({ id, sectorId });
@@ -59,15 +97,124 @@ export function createWorld() {
     async findLocation(locationId) {
       return state.locations.find((location) => location.id === locationId) ?? null;
     },
+    async findLocationLabel(locationId) {
+      return labelOf(locationId);
+    },
+    async legacyTagTaken(legacyTag, exceptAssetId) {
+      return state.assets.some((asset) => asset.legacyTag === legacyTag && asset.id !== exceptAssetId);
+    },
+    async findUnit(unitId) {
+      return state.units.find((item) => item.id === unitId) ?? null;
+    },
+    async insertUnit(values) {
+      const row: UnitRow = { id: nextId("unit"), ...values, active: true, createdAt: tick() };
+      state.units.push(row);
+      return row;
+    },
+    async updateUnit(unitId, values) {
+      state.units = state.units.map((item) => (item.id === unitId ? { ...item, ...values } : item));
+    },
+    async findArea(areaId) {
+      return state.areas.find((item) => item.id === areaId) ?? null;
+    },
+    async insertArea(values) {
+      const row: AreaRow = { id: nextId("area"), ...values, active: true, createdAt: tick() };
+      state.areas.push(row);
+      return row;
+    },
+    async updateArea(areaId, values) {
+      state.areas = state.areas.map((item) => (item.id === areaId ? { ...item, ...values } : item));
+    },
+    async activeLocationWithKey(scope, nameKey, exceptId) {
+      return state.locations.find((item) => item.active && item.scope === scope && item.nameKey === nameKey && item.id !== exceptId) ?? null;
+    },
+    async activeAreaWithKey(scope, nameKey, exceptId) {
+      return state.areas.find((item) => item.active && item.scope === scope && item.nameKey === nameKey && item.id !== exceptId) ?? null;
+    },
+    async activeUnitWithKey(nameKey, exceptId) {
+      return state.units.find((item) => item.active && item.nameKey === nameKey && item.id !== exceptId) ?? null;
+    },
+    async insertLocation(values) {
+      const row: LocationRow = { id: nextId("location"), ...values, mergedIntoId: null, active: true, createdAt: tick() };
+      state.locations.push(row);
+      return row;
+    },
+    async updateLocation(locationId, values) {
+      state.locations = state.locations.map((item) => (item.id === locationId ? { ...item, ...values } : item));
+    },
+    async lockLocation(locationId) {
+      return state.locations.find((item) => item.id === locationId) ?? null;
+    },
+    async moveAllAssets(fromLocationId, toLocationId) {
+      const moved = state.assets.filter((asset) => asset.locationId === fromLocationId).map((asset) => asset.id);
+      state.assets = state.assets.map((asset) => (asset.locationId === fromLocationId ? { ...asset, locationId: toLocationId, updatedAt: tick() } : asset));
+      return moved.sort();
+    },
+    async moveAssetBack(assetId, fromLocationId, toLocationId) {
+      const asset = state.assets.find((item) => item.id === assetId);
+      if (!asset || asset.locationId !== toLocationId) return false;
+      state.assets = state.assets.map((item) => (item.id === assetId ? { ...item, locationId: fromLocationId, updatedAt: tick() } : item));
+      return true;
+    },
+    async moveStockItems(fromLocationId, toLocationId, onlyIds) {
+      const moved = state.stockItems.filter((item) => item.locationId === fromLocationId && (!onlyIds || onlyIds.includes(item.id))).map((item) => item.id);
+      state.stockItems = state.stockItems.map((item) => (moved.includes(item.id) ? { ...item, locationId: toLocationId, updatedAt: tick() } : item));
+      return moved.sort();
+    },
+    async insertMerge(values) {
+      const row: MergeRow = {
+        id: nextId("merge"),
+        seq: state.merges.length + 1,
+        fromLocationId: values.fromLocationId,
+        toLocationId: values.toLocationId,
+        fromLabel: values.fromLabel,
+        toLabel: values.toLabel,
+        assetCount: values.assetCount,
+        stockItemIds: values.stockItemIds,
+        actorEmail: values.actor.email,
+        actorName: values.actor.name,
+        occurredAt: tick(),
+        reversesMergeId: values.reversesMergeId ?? null,
+        reversedByMergeId: null,
+      };
+      state.merges.push(row);
+      return row;
+    },
+    async lockMerge(mergeId) {
+      return state.merges.find((item) => item.id === mergeId) ?? null;
+    },
+    async markMergeReversed(mergeId, byMergeId) {
+      state.merges = state.merges.map((item) => (item.id === mergeId ? { ...item, reversedByMergeId: byMergeId } : item));
+    },
+    async listMergeEvents(mergeId) {
+      return state.events.filter((event) => event.type === "moved" && !event.reversedByEventId && (event.data as { mergeId?: string }).mergeId === mergeId).sort((a, b) => a.seq - b.seq);
+    },
     async findCategory(categoryId) {
       return state.categories.find((category) => category.id === categoryId) ?? null;
+    },
+    async findTeam(teamId) {
+      return state.teams.find((team) => team.id === teamId) ?? null;
+    },
+    async insertTeam(values) {
+      const row: TeamRow = { id: nextId("team"), ...values, active: true, createdAt: tick() };
+      state.teams.push(row);
+      return row;
+    },
+    async updateTeam(teamId, values) {
+      state.teams = state.teams.map((team) => (team.id === teamId ? { ...team, ...values } : team));
+    },
+    async activeTeamWithKey(nameKey, exceptId) {
+      return state.teams.find((team) => team.active && team.nameKey === nameKey && team.id !== exceptId) ?? null;
+    },
+    async insertAcceptance(values) {
+      state.acceptances.push({ id: nextId("acceptance"), assetId: values.assetId, email: values.person.email, name: values.person.name, termText: values.termText, acceptedAt: values.acceptedAt });
     },
     async assetNumberTaken(assetNumber, exceptAssetId) {
       return state.assets.some((asset) => asset.assetNumber === assetNumber && asset.id !== exceptAssetId);
     },
     async insertAsset(values) {
       const now = tick();
-      const row: AssetRow = { id: nextId("asset"), ...values, loanedTo: null, loanDueOn: null, createdAt: now, updatedAt: now };
+      const row: AssetRow = { id: nextId("asset"), legacyTag: null, responsibleSince: null, ...values, loanedTo: null, loanDueOn: null, createdAt: now, updatedAt: now };
       state.assets.push(row);
       return row;
     },
@@ -151,9 +298,16 @@ export function createWorld() {
   const record = (asset: AssetRow): AssetRecord => {
     const category = state.categories.find((item) => item.id === asset.categoryId);
     const location = state.locations.find((item) => item.id === asset.locationId);
-    return { ...asset, categoryName: category?.name ?? "?", tracksLampHours: category?.tracksLampHours ?? false, locationName: location?.name ?? "?" };
+    return {
+      ...asset,
+      categoryName: category?.name ?? "?",
+      tracksLampHours: category?.tracksLampHours ?? false,
+      categoryFields: category?.customFields ?? [],
+      locationName: location ? place(location).label : "?",
+      teamName: state.teams.find((team) => team.id === asset.teamId)?.name ?? null,
+    };
   };
-  const stockRecord = (item: StockItemRow): StockItemRecord => ({ ...item, locationName: state.locations.find((location) => location.id === item.locationId)?.name ?? null });
+  const stockRecord = (item: StockItemRow): StockItemRecord => ({ ...item, locationName: labelOf(item.locationId) });
   const sectorEvent = (event: EventRow): SectorEvent => {
     const asset = record(state.assets.find((item) => item.id === event.assetId) as AssetRow);
     return { event, assetNumber: asset.assetNumber, categoryName: asset.categoryName, brand: asset.brand, model: asset.model };
@@ -183,16 +337,48 @@ export function createWorld() {
     },
     /** A pessoa com todos os setores dela (para ler uma etiqueta). */
     portal(...sectors: SectorAccess[]): Access {
-      return { viewer: sectors[0]?.viewer ?? TECHNICIAN, sectors };
+      return { viewer: sectors[0]?.viewer ?? TECHNICIAN, sectors, isLocationAdmin: false };
     },
-    addLocation(name: string, active = true): LocationRow {
-      const row: LocationRow = { id: nextId("location"), name, area: "", active, createdAt: tick() };
+    /** Local direto em FEM, a menos que unidade ou bloco sejam dados (o bloco diz a unidade). */
+    addLocation(name: string, active = true, where: { unit?: UnitRow; area?: AreaRow } = {}): LocationRow {
+      const unitId = where.area ? where.area.unitId : (where.unit?.id ?? null);
+      const areaId = where.area?.id ?? null;
+      const row: LocationRow = { id: nextId("location"), unitId, areaId, scope: `${unitId ?? ""}/${areaId ?? ""}`, name, nameKey: placeKey(name), mergedIntoId: null, active, createdAt: tick() };
       state.locations.push(row);
       return row;
     },
+    addUnit(name: string): UnitRow {
+      const row: UnitRow = { id: nextId("unit"), name, nameKey: placeKey(name), active: true, createdAt: tick() };
+      state.units.push(row);
+      return row;
+    },
+    addArea(name: string, unit: UnitRow | null = null): AreaRow {
+      const row: AreaRow = { id: nextId("area"), unitId: unit?.id ?? null, scope: unit?.id ?? "", name, nameKey: placeKey(name), active: true, createdAt: tick() };
+      state.areas.push(row);
+      return row;
+    },
+    location(locationId: string): LocationRow {
+      const found = state.locations.find((item) => item.id === locationId);
+      if (!found) throw new Error(`Local ${locationId} não existe no teste.`);
+      return found;
+    },
+    get locations() {
+      return state.locations;
+    },
+    get merges() {
+      return state.merges;
+    },
     /** Categoria do primeiro setor, a menos que outro seja dado. */
-    addCategory(name: string, options: { tracksLampHours?: boolean; active?: boolean; sector?: SectorRow } = {}): CategoryRow {
-      const row: CategoryRow = { id: nextId("category"), sectorId: (options.sector ?? firstSector()).id, name, tracksLampHours: options.tracksLampHours ?? false, active: options.active ?? true, createdAt: tick() };
+    addCategory(name: string, options: { tracksLampHours?: boolean; active?: boolean; sector?: SectorRow; customFields?: CustomFieldDef[] } = {}): CategoryRow {
+      const row: CategoryRow = {
+        id: nextId("category"),
+        sectorId: (options.sector ?? firstSector()).id,
+        name,
+        tracksLampHours: options.tracksLampHours ?? false,
+        customFields: options.customFields ?? [],
+        active: options.active ?? true,
+        createdAt: tick(),
+      };
       state.categories.push(row);
       return row;
     },
@@ -236,7 +422,54 @@ export function createWorld() {
       return state.movements.filter((movement) => movement.itemId === itemId).sort((a, b) => b.seq - a.seq);
     },
 
+    /** Equipe ativa da instituição, com os membros dados. */
+    addTeam(name: string, members: Person[] = [], active = true): TeamRow {
+      const row: TeamRow = { id: nextId("team"), name, nameKey: name.toLowerCase(), active, createdAt: tick() };
+      state.teams.push(row);
+      for (const member of members) state.teamMembers.push({ teamId: row.id, email: member.email, name: member.name, createdAt: tick() });
+      return row;
+    },
+    get teams() {
+      return state.teams;
+    },
+    get acceptances() {
+      return state.acceptances;
+    },
+    get categories() {
+      return state.categories;
+    },
+
     // Leituras e gravações que os stores de verdade fazem no banco.
+    listTeams: async () => [...state.teams].sort((a, b) => a.name.localeCompare(b.name)),
+    listTeamMembers: async () => state.teamMembers,
+    countAssetsByTeam: async () => {
+      const counts = new Map<string, number>();
+      for (const asset of state.assets) if (asset.teamId) counts.set(asset.teamId, (counts.get(asset.teamId) ?? 0) + 1);
+      return counts;
+    },
+    listTeamsOf: async (email: string) => state.teams.filter((team) => team.active && state.teamMembers.some((member) => member.teamId === team.id && member.email === email)),
+    upsertTeamMember: async (values: { teamId: string; email: string; name: string }) => {
+      state.teamMembers = [...state.teamMembers.filter((member) => !(member.teamId === values.teamId && member.email === values.email)), { ...values, createdAt: tick() }];
+    },
+    deleteTeamMember: async (teamId: string, email: string) => {
+      state.teamMembers = state.teamMembers.filter((member) => !(member.teamId === teamId && member.email === email));
+    },
+    latestAcceptances: async (assetIds: string[], email: string) => {
+      const latest = new Map<string, Date>();
+      for (const row of state.acceptances) if (assetIds.includes(row.assetId) && row.email === email) latest.set(row.assetId, row.acceptedAt);
+      return latest;
+    },
+    listResponsibleAssetRecords: async (email: string, teamIds: string[]) =>
+      state.assets
+        .filter((asset) => asset.responsibleEmail === email || (asset.teamId !== null && teamIds.includes(asset.teamId)))
+        .map(record)
+        .sort((a, b) => a.assetNumber.localeCompare(b.assetNumber)),
+    listAssetKeys: async () => state.assets.map((asset) => ({ assetNumber: asset.assetNumber, legacyTag: asset.legacyTag })),
+    listCategories: async (sectorId: string) => state.categories.filter((category) => category.sectorId === sectorId),
+    findCategory: async (id: string) => state.categories.find((category) => category.id === id) ?? null,
+    updateCategory: async (id: string, values: Partial<CategoryRow>) => {
+      state.categories = state.categories.map((category) => (category.id === id ? { ...category, ...values } : category));
+    },
     findAssetRecord: async (assetId: string) => {
       const found = state.assets.find((asset) => asset.id === assetId);
       return found ? record(found) : null;
@@ -274,6 +507,27 @@ export function createWorld() {
           const item = state.stockItems.find((candidate) => candidate.id === movement.itemId && candidate.sectorId === sectorId);
           return item ? [{ movement, itemName: item.name, unit: item.unit }] : [];
         }),
+    listUnits: async () => [...state.units].sort((a, b) => a.name.localeCompare(b.name)),
+    listAreas: async () => state.areas.map((area) => ({ ...area, unitName: state.units.find((item) => item.id === area.unitId)?.name ?? null })),
+    listLocationPlaces: async () => state.locations.map(place).sort((a, b) => a.label.localeCompare(b.label)),
+    countByLocation: async () => {
+      const counts = new Map<string, { assets: number; stock: number }>();
+      for (const asset of state.assets) counts.set(asset.locationId, { assets: (counts.get(asset.locationId)?.assets ?? 0) + 1, stock: counts.get(asset.locationId)?.stock ?? 0 });
+      for (const item of state.stockItems) if (item.locationId) counts.set(item.locationId, { assets: counts.get(item.locationId)?.assets ?? 0, stock: (counts.get(item.locationId)?.stock ?? 0) + 1 });
+      return counts;
+    },
+    listMerges: async (limit: number) => [...state.merges].sort((a, b) => b.seq - a.seq).slice(0, limit),
+    listLocationAdmins: async () => state.locationAdmins,
+    upsertLocationAdmin: async (values: { email: string; name: string; addedByName: string }) => {
+      state.locationAdmins = [...state.locationAdmins.filter((item) => item.email !== values.email), { ...values, createdAt: tick() }];
+    },
+    deleteLocationAdmin: async (email: string) => {
+      state.locationAdmins = state.locationAdmins.filter((item) => item.email !== email);
+    },
+    findAssetByLegacyTag: async (legacyTag: string) => {
+      const found = state.assets.find((asset) => asset.legacyTag === legacyTag);
+      return found ? record(found) : null;
+    },
     listSectors: async () => state.sectors,
     findSector: async (id: string) => state.sectors.find((sector) => sector.id === id) ?? null,
     insertSector: async (values: { slug: string; name: string; description: string; features: SectorFeature[] }) => {

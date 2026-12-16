@@ -10,11 +10,14 @@ export type EventDescription = { title: string; lines: string[] };
 
 const FIELD_LABEL: Record<string, string> = {
   assetNumber: "Patrimônio",
+  legacyTag: "Etiqueta patrimonial antiga",
   category: "Categoria",
   brand: "Marca",
   model: "Modelo",
   serial: "Número de série",
-  custodianName: "Responsável",
+  custodianName: "Quem usa",
+  responsible: "Responsável",
+  team: "Equipe responsável",
   acquiredOn: "Aquisição",
   purchasePriceCents: "Valor pago",
   warrantyUntil: "Garantia até",
@@ -25,7 +28,7 @@ const FIELD_LABEL: Record<string, string> = {
 };
 
 function changeLine(change: FieldChange, canSeeCosts: boolean): string {
-  const label = FIELD_LABEL[change.field] ?? change.field;
+  const label = change.label ?? FIELD_LABEL[change.field] ?? change.field;
   if (change.field === "purchasePriceCents") {
     if (!canSeeCosts) return `${label}: alterado`;
     return `${label}: ${formatCents(change.from as number | null)} → ${formatCents(change.to as number | null)}`;

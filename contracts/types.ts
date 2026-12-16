@@ -13,6 +13,13 @@ export type Person = { email: string; name: string };
 export const ASSET_STATUSES = ["in_use", "maintenance", "waiting_part", "out_of_use", "retired"] as const;
 export type AssetStatus = (typeof ASSET_STATUSES)[number];
 
+/** Tipos de campo a mais que uma categoria pode pedir. */
+export const CUSTOM_FIELD_TYPES = ["text", "number", "date", "choice"] as const;
+export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
+
+/** Um campo a mais de uma categoria. `key` é fixa (nasce do rótulo); o rótulo pode mudar. */
+export type CustomFieldDef = { key: string; label: string; type: CustomFieldType; required: boolean; options: string[] };
+
 /** "Baixado": saiu do patrimônio. Some da lista padrão e continua consultável. */
 export const RETIRED: AssetStatus = "retired";
 export const ACTIVE_STATUSES: readonly AssetStatus[] = ASSET_STATUSES.filter((status) => status !== RETIRED);
@@ -51,12 +58,21 @@ export type AssetState = {
   id: string;
   assetNumber: string;
   labelCode: string | null;
+  /** Etiqueta patrimonial antiga (sem QR), ou null. */
+  legacyTag: string | null;
   categoryId: string;
   brand: string;
   model: string;
   serial: string;
   locationId: string;
   custodianName: string;
+  /** Responsável com conta no portal (e-mail minúsculo) ou null; o nome é copiado. */
+  responsibleEmail: string | null;
+  responsibleName: string;
+  /** Equipe responsável, ou null. */
+  teamId: string | null;
+  /** Valores dos campos a mais da categoria, por chave. */
+  customValues: Record<string, string>;
   /** AAAA-MM-DD ou null. */
   acquiredOn: string | null;
   purchasePriceCents: number | null;
@@ -74,17 +90,35 @@ export type AssetState = {
 /** Campos cadastrais (cadastro e correção usam a mesma leitura). Local, situação e etiqueta têm caminho próprio. */
 export type AssetFields = Pick<
   AssetState,
-  "assetNumber" | "categoryId" | "brand" | "model" | "serial" | "custodianName" | "acquiredOn" | "purchasePriceCents" | "warrantyUntil" | "lampHours" | "lampLifeHours" | "notes"
+  | "assetNumber"
+  | "legacyTag"
+  | "categoryId"
+  | "brand"
+  | "model"
+  | "serial"
+  | "custodianName"
+  | "responsibleEmail"
+  | "responsibleName"
+  | "teamId"
+  | "customValues"
+  | "acquiredOn"
+  | "purchasePriceCents"
+  | "warrantyUntil"
+  | "lampHours"
+  | "lampLifeHours"
+  | "notes"
 >;
 
-export type AssetPatch = Partial<Omit<AssetState, "id">>;
+/** `responsibleSince`: muda junto com o responsável ou a equipe (o aceite do termo antigo deixa de valer). */
+export type AssetPatch = Partial<Omit<AssetState, "id">> & { responsibleSince?: Date | null };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Histórico: só recebe inserções. `kind` repete a coluna `type` do registro.
 
 export type AssetEventType = "registered" | "intervention" | "moved" | "status_changed" | "edited" | "lent" | "returned" | "reversal";
 
-export type FieldChange = { field: string; from: string | number | null; to: string | number | null };
+/** `label`: rótulo copiado na hora (campos a mais da categoria, cujo rótulo pode mudar depois). */
+export type FieldChange = { field: string; from: string | number | null; to: string | number | null; label?: string };
 
 export type AssetEventData =
   | { kind: "registered"; labelCode: string | null; locationName: string; status: AssetStatus }
@@ -97,7 +131,8 @@ export type AssetEventData =
       lampHoursBefore: number | null;
       lampHoursAfter: number | null;
     }
-  | { kind: "moved"; fromLocationId: string; fromLocationName: string; toLocationId: string; toLocationName: string; reason: string }
+  /** `mergeId`: a mudança veio de uma mescla de locais (location_merges) e só se desfaz desfazendo a mescla. */
+  | { kind: "moved"; fromLocationId: string; fromLocationName: string; toLocationId: string; toLocationName: string; reason: string; mergeId?: string }
   | { kind: "status_changed"; from: AssetStatus; to: AssetStatus; reason: string }
   | { kind: "edited"; changes: FieldChange[] }
   | { kind: "lent"; borrower: string; dueOn: string | null; note: string }
@@ -122,8 +157,76 @@ export type AssetPlan = { patch: AssetPatch; event: { type: AssetEventType; data
 // ---------------------------------------------------------------------------------------------------------------
 // Cadastros de apoio
 
-export type LocationOption = { id: string; name: string; area: string; active: boolean };
-export type CategoryOption = { id: string; name: string; tracksLampHours: boolean; active: boolean };
+/** Local para escolher num formulário. `label` = "Unidade · Bloco · Sala" (FEM, a raiz, não aparece). */
+export type LocationOption = { id: string; name: string; label: string; unitId: string | null; areaId: string | null; active: boolean };
+
+/** Unidade ou bloco, nas listas de escolha. */
+export type PlaceListItem = { id: string; name: string; active: boolean };
+export type AreaListItem = PlaceListItem & { unitId: string | null; unitName: string | null };
+
+/** Local na tela de locais: onde fica, quantos equipamentos e itens de estoque (de todos os setores) estão nele. */
+export type LocationAdminItem = LocationOption & {
+  unitName: string | null;
+  areaName: string | null;
+  assetCount: number;
+  stockCount: number;
+  mergedIntoLabel: string | null;
+};
+
+export type LocationMergeView = {
+  id: string;
+  at: string;
+  actorName: string;
+  fromLabel: string;
+  toLabel: string;
+  assetCount: number;
+  stockCount: number;
+  reversed: boolean;
+  /** É o estorno de outra mescla. */
+  isReversal: boolean;
+};
+
+/** Grupo de locais ativos com o mesmo nome comparável no mesmo lugar (sobrou de antes da chave): candidatos a mesclar. */
+export type DuplicateGroup = { label: string; locationIds: string[] };
+
+export type PlacesData = {
+  units: PlaceListItem[];
+  areas: AreaListItem[];
+  locations: LocationAdminItem[];
+  duplicates: DuplicateGroup[];
+  merges: LocationMergeView[];
+  /** Quem administra os locais (cria unidades e blocos, mescla). Os demais (administradores de setor) só criam e corrigem locais. */
+  canManagePlaces: boolean;
+};
+export type CategoryOption = { id: string; name: string; tracksLampHours: boolean; active: boolean; customFields: CustomFieldDef[] };
+
+/** Equipe da instituição (lista única). */
+export type TeamOption = { id: string; name: string; active: boolean };
+export type TeamListItem = TeamOption & { members: Person[]; assetCount: number };
+
+/** Um equipamento em "Meus equipamentos": o essencial, sem valores. `term` só existe se o setor usa o termo. */
+export type MyAsset = {
+  id: string;
+  assetNumber: string;
+  name: string;
+  serial: string;
+  locationName: string;
+  status: AssetStatus;
+  sectorSlug: string;
+  sectorName: string;
+  /** Responsável pela equipe (nome dela), não em nome próprio. */
+  viaTeamName: string | null;
+  /** Desde quando responde (ISO). */
+  since: string | null;
+  term: { text: string; acceptedAt: string | null } | null;
+};
+
+/** Prévia da importação por planilha: o que entra e o que impede cada linha (`errors` vazio = entra). */
+export type ImportPreviewRow = { line: number; assetNumber: string; name: string; locationLabel: string; errors: string[] };
+export type ImportPreview = { total: number; valid: number; unknownHeaders: string[]; missingHeaders: string[]; rows: ImportPreviewRow[] };
+
+/** Um campo a mais já preenchido, como a ficha mostra (o rótulo vem da categoria; o que saiu da categoria some). */
+export type CustomFieldValue = { key: string; label: string; value: string };
 
 // ---------------------------------------------------------------------------------------------------------------
 // O que a tela recebe (já filtrado pelo que a pessoa pode ver)
@@ -164,6 +267,16 @@ export type AssetDetail = {
   locationId: string;
   locationName: string;
   custodianName: string;
+  responsibleEmail: string | null;
+  responsibleName: string;
+  teamId: string | null;
+  teamName: string | null;
+  /** Valores gravados, por chave (o formulário de correção usa). */
+  customValues: Record<string, string>;
+  /** Os campos a mais da categoria com valor, para mostrar. */
+  customFields: CustomFieldValue[];
+  /** Aceite do termo pelo responsável atual: ISO, ou null (sem aceite, ou o setor não usa termo). */
+  acceptedAt: string | null;
   acquiredOn: string | null;
   warrantyUntil: string | null;
   status: AssetStatus;
@@ -173,6 +286,7 @@ export type AssetDetail = {
   loanDueOn: string | null;
   notes: string;
   labelCode: string | null;
+  legacyTag: string | null;
   warnings: string[];
   /** null para quem não vê valores. */
   purchasePriceCents: number | null;

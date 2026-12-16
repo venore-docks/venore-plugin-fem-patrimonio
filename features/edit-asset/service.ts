@@ -6,7 +6,11 @@ import { ASSET_NOT_FOUND, outsideSector } from "../../shared/sector-access";
 import { failure, ok } from "../../shared/results";
 import { parseAssetFields, planEdit, type AssetFieldsInput } from "../../shared/rules/assets";
 import { labelProblem, normalizeLabelCode } from "../../shared/rules/labels";
+import type { FindPerson } from "../../shared/people";
+import { noPersonLookup, resolveResponsible } from "../../shared/responsible";
+import { normalizeCustomDefs } from "../../shared/rules/custom-fields";
 import { inTransaction } from "../../shared/stores/unit-of-work";
+import { legacyTagTaken } from "../register-asset/service";
 import { toAssetState } from "../../shared/views";
 
 export type EditAssetInput = { assetId: string; fields: AssetFieldsInput; labelCode?: unknown };
@@ -14,7 +18,7 @@ export type EditAssetResult = OperationResult<{ assetId: string; changes: number
 
 // Correção do cadastro. O que mudou fica no histórico, com o valor antigo e o novo. Local e situação não mudam aqui
 // (têm registro próprio). A etiqueta só pode ser posta em quem está sem; nunca se troca.
-export async function editAsset(access: SectorAccess, input: EditAssetInput): Promise<EditAssetResult> {
+export async function editAsset(access: SectorAccess, input: EditAssetInput, findPerson: FindPerson = noPersonLookup, now: Date = new Date()): Promise<EditAssetResult> {
   const labelCode = normalizeLabelCode(input.labelCode) || null;
 
   return inTransaction(async (unit) => {
@@ -28,10 +32,25 @@ export async function editAsset(access: SectorAccess, input: EditAssetInput): Pr
     const wanted = wantedId === asset.categoryId ? currentCategory : await unit.findCategory(wantedId);
     const usable = wanted && (wanted.id === asset.categoryId || (wanted.active && wanted.sectorId === asset.sectorId)) ? wanted : null;
     const category = usable ? { id: usable.id, tracksLampHours: usable.tracksLampHours && access.hasFeature("lamp_hours") } : null;
-    const fields = parseAssetFields(input.fields, { category, canSeeCosts: access.can("viewCosts"), currentPriceCents: asset.purchasePriceCents });
+    const responsible = await resolveResponsible(unit, input.fields, findPerson, { email: asset.responsibleEmail, name: asset.responsibleName, teamId: asset.teamId });
+    if (!responsible.success) return responsible;
+    const currentDefs = normalizeCustomDefs(currentCategory?.customFields);
+    const newDefs = usable ? normalizeCustomDefs(usable.customFields) : [];
+    const fields = parseAssetFields(input.fields, {
+      category,
+      canSeeCosts: access.can("viewCosts"),
+      currentPriceCents: asset.purchasePriceCents,
+      customFields: newDefs,
+      currentCustomValues: toAssetState(asset).customValues,
+      responsible: responsible.data.person,
+      team: responsible.data.team,
+    });
     if (!fields.success) return fields;
     if (fields.data.assetNumber !== asset.assetNumber && (await unit.assetNumberTaken(fields.data.assetNumber, asset.id))) {
       return failure("DUPLICATE", `O patrimônio ${fields.data.assetNumber} já está cadastrado.`);
+    }
+    if (fields.data.legacyTag && fields.data.legacyTag !== asset.legacyTag && (await unit.legacyTagTaken(fields.data.legacyTag, asset.id))) {
+      return failure("DUPLICATE", legacyTagTaken(fields.data.legacyTag));
     }
 
     const newLabelCode = asset.labelCode ? null : labelCode;
@@ -40,9 +59,18 @@ export async function editAsset(access: SectorAccess, input: EditAssetInput): Pr
       if (problem) return failure("LABEL", problem);
     }
 
-    const plan = planEdit(toAssetState(asset), fields.data, { currentCategoryName: currentCategory?.name ?? "—", newCategoryName: usable?.name ?? "—", newLabelCode });
+    const currentTeam = asset.teamId ? await unit.findTeam(asset.teamId) : null;
+    const plan = planEdit(toAssetState(asset), fields.data, {
+      currentCategoryName: currentCategory?.name ?? "—",
+      newCategoryName: usable?.name ?? "—",
+      newLabelCode,
+      currentTeamName: currentTeam?.name ?? null,
+      newTeamName: responsible.data.team?.name ?? null,
+      customFields: [...newDefs, ...currentDefs.filter((field) => !newDefs.some((item) => item.key === field.key))],
+    });
     if (!plan.success) return plan;
-    await applyPlan(unit, asset.id, plan.data, access.viewer);
+    const responsibleChanged = (asset.responsibleEmail ?? null) !== fields.data.responsibleEmail || (asset.teamId ?? null) !== fields.data.teamId;
+    await applyPlan(unit, asset.id, responsibleChanged ? { ...plan.data, patch: { ...plan.data.patch, responsibleSince: now } } : plan.data, access.viewer);
     if (newLabelCode) await unit.assignLabel(newLabelCode, { type: "asset", id: asset.id });
     return ok({ assetId: asset.id, changes: plan.data.event.data.kind === "edited" ? plan.data.event.data.changes.length : 0 });
   });

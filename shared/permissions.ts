@@ -7,6 +7,8 @@
 export const PATRIMONIO_PERMISSIONS = {
   menu: "patrimonio.menu",
   settingsManage: "patrimonio.settings.manage",
+  /** Abre /patrimonio/meus: os equipamentos sob a responsabilidade da própria pessoa, sem valores. */
+  myAssets: "patrimonio.meus-equipamentos",
 } as const;
 
 export type PatrimonioPermission = (typeof PATRIMONIO_PERMISSIONS)[keyof typeof PATRIMONIO_PERMISSIONS];

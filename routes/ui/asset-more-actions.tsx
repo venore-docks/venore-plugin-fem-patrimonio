@@ -151,7 +151,7 @@ export function AssetMoreActions({ sector, assetId, locationId, status, loanedTo
                 .filter((location) => location.active && location.id !== locationId)
                 .map((location) => (
                   <option key={location.id} value={location.id}>
-                    {location.area ? `${location.area} · ${location.name}` : location.name}
+                    {location.label}
                   </option>
                 ))}
             </select>

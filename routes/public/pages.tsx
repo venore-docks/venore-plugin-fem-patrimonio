@@ -17,7 +17,11 @@ import { STOCK_LIST_LIMIT } from "../../features/list-stock/service";
 import { getCatalogHandler } from "../../features/manage-catalog/handler";
 import { listSectorMembersHandler } from "../../features/manage-members/handler";
 import { resolveLabelHandler } from "../../features/resolve-label/handler";
-import { getAccess, type Access, type SectorAccess } from "../../shared/access";
+import { getPlacesHandler } from "../../features/manage-places/handler";
+import { getTeamsHandler } from "../../features/manage-teams/handler";
+import { listMyAssetsHandler } from "../../features/my-assets/handler";
+import { getAccess, requireMyAssets, type Access, type SectorAccess } from "../../shared/access";
+import { canEditPlaces } from "../../shared/sector-access";
 import { formatDay, formatWhen, todayIso } from "../../shared/dates";
 import { FEATURE_INFO, ROLE_LABEL, grantsFor } from "../../shared/features";
 import {
@@ -30,33 +34,44 @@ import {
   batchPrintHref,
   editAssetHref,
   editStockItemHref,
+  importAssetsHref,
   interventionHref,
   labelHref,
   labelsHref,
   manageHref,
+  myAssetsHref,
   newAssetHref,
   newStockItemHref,
   parseAssetFilter,
+  placesHref,
   readHref,
   reportHref,
   sectorHref,
   stockHref,
   stockItemHref,
+  teamsHref,
   withQuery,
 } from "../../shared/links";
+import { getBrandConfig } from "@venore/plugin-sdk/brand";
+import { qrImage } from "../../shared/label-image";
 import { getSiteOrigin } from "../../shared/origin";
-import { formatLabelCode, isLabelCode, normalizeLabelCode } from "../../shared/rules/labels";
+import { LEGACY_TAG_MAX, formatLabelCode, isLabelCode, normalizeLabelCode } from "../../shared/rules/labels";
+import { IMPORT_MAX_ROWS, importTemplateCsv } from "../../shared/rules/import";
 import { centsToInput, formatCents } from "../../shared/rules/money";
 import { plural } from "../../shared/rules/text";
+import { AcceptTerm } from "../ui/accept-term";
 import { AgentsAdmin } from "../ui/agents-admin";
+import { ImportAssets } from "../ui/import-assets";
+import { TeamsAdmin } from "../ui/teams-admin";
 import { AssetForm } from "../ui/asset-form";
 import { AssetMoreActions } from "../ui/asset-more-actions";
-import { CategoriesAdmin, LocationsAdmin } from "../ui/catalog-admin";
+import { CategoriesAdmin } from "../ui/catalog-admin";
+import { PlacesAdmin } from "../ui/places-admin";
 import { FIELD_CLASS } from "../ui/fields";
 import { GenerateLabelsForm } from "../ui/generate-labels-form";
 import { InterventionForm } from "../ui/intervention-form";
 import { LinkLabelForm } from "../ui/link-label-form";
-import { PrintButton } from "../ui/print-button";
+import { LabelSheet } from "../ui/label-sheet";
 import { ReadLabelForm } from "../ui/read-label-form";
 import { ReverseEvent } from "../ui/reverse-event";
 import { StockItemForm } from "../ui/stock-item-form";
@@ -75,14 +90,21 @@ function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-/** Plugin ativo, pessoa logada (senão vai ao login e volta) e atuando em pelo menos um setor. */
-async function enter(returnPath: string): Promise<Access> {
+/** Plugin ativo e pessoa logada (senão vai ao login e volta). `mine`: tem a permissão de "Meus equipamentos". */
+async function enterLogged(returnPath: string): Promise<{ access: Access; mine: boolean }> {
   if (!(await isPluginActive("patrimonio"))) notFound();
   const user = await getCurrentUser();
   if (!user.success || !user.data) redirect(`/login?callbackUrl=${encodeURIComponent(returnPath)}`);
-  const access = await getAccess();
-  if (!access.success || access.data.sectors.length === 0) notFound();
-  return access.data;
+  const [access, mine] = await Promise.all([getAccess(), requireMyAssets()]);
+  if (!access.success) notFound();
+  return { access: access.data, mine: mine.success };
+}
+
+/** Além de logada, a pessoa atua em pelo menos um setor (ou cuida dos locais). */
+async function enter(returnPath: string): Promise<Access> {
+  const { access } = await enterLogged(returnPath);
+  if (access.sectors.length === 0 && !access.isLocationAdmin) notFound();
+  return access;
 }
 
 function navFor(access: Access, current: SectorAccess): SectorNav {
@@ -115,10 +137,15 @@ function Problem({ message }: { message: string }) {
 // Entrada: os setores da pessoa
 
 export async function HomePage() {
-  const access = await enter(HOME);
-  if (access.sectors.length === 1) redirect(sectorHref(access.sectors[0].sector.slug));
+  const { access, mine } = await enterLogged(HOME);
+  if (access.sectors.length === 0 && !access.isLocationAdmin) {
+    if (!mine) notFound();
+    redirect(myAssetsHref);
+  }
+  if (access.sectors.length === 1 && !access.isLocationAdmin && !mine) redirect(sectorHref(access.sectors[0].sector.slug));
+  if (access.sectors.length === 0 && !mine) redirect(placesHref);
   return (
-    <Frame tab="home" nav={null} title="Patrimônio" subtitle="Você atua em mais de um setor. Escolha onde quer trabalhar agora." width="medium">
+    <Frame tab="home" nav={null} title="Patrimônio" subtitle="Escolha onde quer trabalhar agora." width="medium">
       <ul className={LIST_CLASS}>
         {access.sectors.map(({ sector, role }) => (
           <li key={sector.id}>
@@ -133,7 +160,151 @@ export async function HomePage() {
             </Link>
           </li>
         ))}
+        {mine && (
+          <li>
+            <Link href={myAssetsHref} className={ROW_LINK_CLASS}>
+              <span className="min-w-0 flex-1 space-y-0.5">
+                <span className="block truncate text-sm font-medium text-foreground">Meus equipamentos</span>
+                <span className="block truncate text-xs text-muted-foreground">O que está sob a sua responsabilidade ou de uma equipe sua</span>
+              </span>
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+            </Link>
+          </li>
+        )}
+        {canEditPlaces(access) && (
+          <li>
+            <Link href={teamsHref} className={ROW_LINK_CLASS}>
+              <span className="min-w-0 flex-1 space-y-0.5">
+                <span className="block truncate text-sm font-medium text-foreground">Equipes</span>
+                <span className="block truncate text-xs text-muted-foreground">Quem responde junto por equipamentos: uma lista para todos os setores</span>
+              </span>
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+            </Link>
+          </li>
+        )}
+        {canEditPlaces(access) && (
+          <li>
+            <Link href={placesHref} className={ROW_LINK_CLASS}>
+              <span className="min-w-0 flex-1 space-y-0.5">
+                <span className="block truncate text-sm font-medium text-foreground">Locais da instituição</span>
+                <span className="block truncate text-xs text-muted-foreground">Unidades, blocos e salas: uma lista para todos os setores</span>
+              </span>
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+            </Link>
+          </li>
+        )}
       </ul>
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Locais da instituição (quem administra os locais ou algum setor)
+
+export async function PlacesPage() {
+  const access = await enter(placesHref);
+  if (!canEditPlaces(access)) notFound();
+  const result = await getPlacesHandler();
+  return (
+    <Frame
+      tab="home"
+      nav={null}
+      title="Locais da instituição"
+      subtitle={access.isLocationAdmin ? "FEM > Unidade > Bloco > Sala. Você administra os locais: cria unidades e blocos e mescla duplicados." : "FEM > Unidade > Bloco > Sala. Você pode criar e corrigir locais; unidades, blocos e mesclas são de quem administra os locais."}
+      back={access.sectors.length > 0 ? { href: HOME, label: "Patrimônio" } : undefined}
+      actions={
+        <Link href={teamsHref} className="text-sm text-muted-foreground hover:underline">
+          Equipes
+        </Link>
+      }
+      width="medium"
+    >
+      {result.success ? <PlacesAdmin data={result.data} /> : <Problem message={result.error.message} />}
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Equipes da instituição (a mesma porta dos locais)
+
+export async function TeamsPage() {
+  const access = await enter(teamsHref);
+  if (!canEditPlaces(access)) notFound();
+  const result = await getTeamsHandler();
+  return (
+    <Frame
+      tab="home"
+      nav={null}
+      title="Equipes"
+      subtitle="Uma equipe responde junto por equipamentos, de qualquer setor. Cada pessoa dela vê esses equipamentos em Meus equipamentos."
+      back={{ href: HOME, label: "Patrimônio" }}
+      width="medium"
+    >
+      {result.success ? <TeamsAdmin teams={result.data} /> : <Problem message={result.error.message} />}
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Meus equipamentos (permissão do RBAC; cada pessoa vê só o que é dela, sem valores)
+
+export async function MyAssetsPage() {
+  const { access, mine } = await enterLogged(myAssetsHref);
+  if (!mine) notFound();
+  const result = await listMyAssetsHandler();
+  const inPatrimonio = access.sectors.length > 0 || access.isLocationAdmin;
+  const frame = { tab: "home" as const, nav: null, title: "Meus equipamentos", width: "medium" as const, back: inPatrimonio ? { href: HOME, label: "Patrimônio" } : undefined };
+  if (!result.success) {
+    return (
+      <Frame {...frame}>
+        <Problem message={result.error.message} />
+      </Frame>
+    );
+  }
+  const assets = result.data;
+  const pending = assets.filter((asset) => asset.term && !asset.term.acceptedAt).length;
+  return (
+    <Frame
+      {...frame}
+      subtitle={
+        assets.length === 0
+          ? undefined
+          : `${plural(assets.length, "equipamento", "equipamentos")} sob a sua responsabilidade${pending > 0 ? ` · ${pending === 1 ? "1 termo para aceitar" : `${pending} termos para aceitar`}` : ""}`
+      }
+    >
+      {assets.length === 0 ? (
+        <p className={EMPTY_CLASS}>Nenhum equipamento está sob a sua responsabilidade. Quando um setor indicar você (ou uma equipe sua) como responsável, ele aparece aqui.</p>
+      ) : (
+        <ul className={LIST_CLASS}>
+          {assets.map((asset) => {
+            const ownSector = access.sectors.find((item) => item.sector.slug === asset.sectorSlug && item.can("viewAssets"));
+            return (
+              <li key={asset.id} className="space-y-3 px-4 py-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="min-w-0 flex-1 space-y-0.5">
+                    <span className="block truncate text-sm font-medium text-foreground">{asset.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {[asset.assetNumber, asset.serial ? `série ${asset.serial}` : null, asset.locationName, asset.sectorName].filter(Boolean).join(" · ")}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {[asset.viaTeamName ? `Pela equipe ${asset.viaTeamName}` : "Em seu nome", asset.since ? `desde ${formatDay(asset.since.slice(0, 10))}` : null, asset.term?.acceptedAt ? `termo aceito em ${formatDay(asset.term.acceptedAt.slice(0, 10))}` : null]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                  <StatusBadge status={asset.status} />
+                  {ownSector && (
+                    <Link href={assetHref(asset.sectorSlug, asset.id)} className="text-sm text-muted-foreground hover:underline">
+                      Abrir ficha
+                    </Link>
+                  )}
+                </div>
+                {asset.term && !asset.term.acceptedAt && <AcceptTerm assetId={asset.id} text={asset.term.text} />}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </Frame>
   );
 }
@@ -261,14 +432,14 @@ export async function ReadPage({ params }: { params: SectorParams }) {
       <div className="rounded-lg border bg-card p-4 sm:p-6">
         <ReadLabelForm />
       </div>
-      <p className="text-sm text-muted-foreground">No celular ou no tablet, aponte a câmera para o QR da etiqueta: ele abre a ficha direto, sem digitar.</p>
+      <p className="text-sm text-muted-foreground">Se pedir login, a ficha abre logo depois de entrar. A câmera do próprio celular também lê o QR e abre o mesmo endereço.</p>
     </Frame>
   );
 }
 
 export async function ResolveLabelPage({ params }: { params: Promise<{ codigo: string }> }) {
   const { codigo } = await params;
-  const access = await enter(labelHref(normalizeLabelCode(codigo).slice(0, 12)));
+  const access = await enter(labelHref(normalizeLabelCode(codigo).slice(0, LEGACY_TAG_MAX)));
   const result = await resolveLabelHandler(codigo);
   const reader = access.sectors.find((item) => item.hasFeature("labels") && item.can("viewAssets"));
   const again = (
@@ -291,7 +462,7 @@ export async function ResolveLabelPage({ params }: { params: Promise<{ codigo: s
     return (
       <Frame {...loose} title="Etiqueta não encontrada" subtitle={<span className="font-mono">{formatLabelCode(label.code) || "—"}</span>}>
         <Notice>
-          Nenhuma etiqueta com este código foi gerada pelo Patrimônio. Confira se o código foi digitado certo ou se a etiqueta é de outro sistema (patrimônio antigo, fornecedor).
+          Nenhuma etiqueta do Patrimônio tem este código, e nenhum equipamento tem esta etiqueta patrimonial antiga. Confira se o código foi digitado certo ou se a etiqueta é de outro sistema (fornecedor, outra instituição).
         </Notice>
         {again}
       </Frame>
@@ -402,12 +573,19 @@ export async function AssetsPage({ params, searchParams }: { params: SectorParam
       subtitle={`${plural(list.total, "equipamento", "equipamentos")} em ${plural(list.locationCount, "local", "locais")}.`}
       actions={
         current.can("registerAssets") ? (
-          <Button variant="outline" asChild>
-            <Link href={newAssetHref(slug)}>
-              <Plus className="size-4" />
-              Cadastrar
-            </Link>
-          </Button>
+          <span className="flex flex-wrap items-center gap-4">
+            {current.can("manageSector") && (
+              <Link href={importAssetsHref(slug)} className="text-sm text-muted-foreground hover:underline">
+                Importar planilha
+              </Link>
+            )}
+            <Button variant="outline" asChild>
+              <Link href={newAssetHref(slug)}>
+                <Plus className="size-4" />
+                Cadastrar
+              </Link>
+            </Button>
+          </span>
         ) : undefined
       }
     >
@@ -423,7 +601,7 @@ export async function AssetsPage({ params, searchParams }: { params: SectorParam
             <option value="">Todos os locais</option>
             {locations.map((location) => (
               <option key={location.id} value={location.id}>
-                {location.area ? `${location.area} · ${location.name}` : location.name}
+                {location.label}
               </option>
             ))}
           </select>
@@ -506,7 +684,28 @@ export async function NewAssetPage({ params, searchParams }: { params: SectorPar
   }
   return (
     <Frame {...frame} subtitle={labelsOn ? "Dá para cadastrar em pé, na sala, logo depois de colar a etiqueta." : undefined}>
-      <AssetForm sector={slug} categories={categories} locations={locations} canSeeCosts={current.can("viewCosts")} askLabel={labelsOn} scannedLabel={labelsOn ? typedLabel : null} />
+      <AssetForm sector={slug} categories={categories} locations={locations} teams={catalog.data.teams} canSeeCosts={current.can("viewCosts")} askLabel={labelsOn} scannedLabel={labelsOn ? typedLabel : null} />
+    </Frame>
+  );
+}
+
+// Importar equipamentos de uma planilha (quem administra o setor)
+export async function ImportAssetsPage({ params }: { params: SectorParams }) {
+  const { setor } = await params;
+  const { nav, slug } = await enterSector(setor, importAssetsHref, "manageSector");
+  const catalog = await getCatalogHandler(slug);
+  const frame = { tab: "assets" as const, nav, title: "Importar equipamentos", width: "medium" as const, back: { href: assetsHref(slug), label: "Equipamentos" } };
+  if (!catalog.success) {
+    return (
+      <Frame {...frame}>
+        <Problem message={catalog.error.message} />
+      </Frame>
+    );
+  }
+  const customLabels = catalog.data.categories.filter((category) => category.active).flatMap((category) => category.customFields.map((field) => field.label));
+  return (
+    <Frame {...frame} subtitle="A planilha é conferida antes: você vê o que entra e o que precisa de correção, e só então importa.">
+      <ImportAssets sector={slug} template={importTemplateCsv(customLabels)} maxRows={IMPORT_MAX_ROWS} />
     </Frame>
   );
 }
@@ -533,6 +732,7 @@ export async function EditAssetPage({ params }: { params: AssetParams }) {
         sector={slug}
         categories={catalog.data.categories}
         locations={[]}
+        teams={catalog.data.teams}
         canSeeCosts={current.can("viewCosts")}
         askLabel={current.hasFeature("labels")}
         editing={{
@@ -540,11 +740,15 @@ export async function EditAssetPage({ params }: { params: AssetParams }) {
           hasLabel: Boolean(asset.labelCode),
           values: {
             assetNumber: asset.assetNumber,
+            legacyTag: asset.legacyTag ?? "",
             categoryId: asset.categoryId,
             brand: asset.brand,
             model: asset.model,
             serial: asset.serial,
             custodianName: asset.custodianName,
+            responsibleEmail: asset.responsibleEmail ?? "",
+            teamId: asset.teamId ?? "",
+            customValues: asset.customValues,
             acquiredOn: asset.acquiredOn ?? "",
             warrantyUntil: asset.warrantyUntil ?? "",
             purchasePrice: centsToInput(asset.purchasePriceCents),
@@ -662,11 +866,27 @@ export async function AssetPage({ params }: { params: AssetParams }) {
               </Datum>
               <Datum label="Local">{asset.locationName}</Datum>
               <Datum label="Categoria">{asset.categoryName}</Datum>
-              <Datum label="Responsável">{asset.custodianName || "—"}</Datum>
+              <Datum label="Responsável">
+                {asset.responsibleName || asset.teamName ? [asset.responsibleName, asset.teamName].filter(Boolean).join(" · ") : "—"}
+                {asset.responsibleEmail && current.hasFeature("responsibility_term") && (
+                  <span className="block text-xs text-muted-foreground">{asset.acceptedAt ? `Termo aceito em ${formatDay(asset.acceptedAt.slice(0, 10))}` : "Termo ainda não aceito"}</span>
+                )}
+              </Datum>
+              {asset.custodianName && <Datum label="Quem usa">{asset.custodianName}</Datum>}
+              {asset.customFields.map((field) => (
+                <Datum key={field.key} label={field.label}>
+                  {/^\d{4}-\d{2}-\d{2}$/.test(field.value) ? formatDay(field.value) : field.value}
+                </Datum>
+              ))}
               {asset.loanedTo && <Datum label="Emprestado para">{asset.loanDueOn ? `${asset.loanedTo}, até ${formatDay(asset.loanDueOn)}` : asset.loanedTo}</Datum>}
               <Datum label="Número de série">
                 <span className="font-mono">{asset.serial || "—"}</span>
               </Datum>
+              {asset.legacyTag && (
+                <Datum label="Etiqueta antiga">
+                  <span className="font-mono">{asset.legacyTag}</span>
+                </Datum>
+              )}
               <Datum label="Aquisição">{formatDay(asset.acquiredOn)}</Datum>
               <Datum label="Garantia">{warrantyText(asset, todayIso())}</Datum>
               {lamp && <Datum label="Lâmpada">{lamp}</Datum>}
@@ -1036,27 +1256,24 @@ export async function LabelPrintPage({ params }: { params: Promise<{ lote: strin
   const result = await getLabelBatchHandler(lote);
   if (!result.success) notFound();
   const { batch, access } = result.data;
-  const origin = await getSiteOrigin();
+  const [origin, brand] = await Promise.all([getSiteOrigin(), getBrandConfig("svg")]);
+  const labels = batch.labels.map((label) => {
+    const qr = qrImage(`${origin}${labelHref(label.code)}`);
+    return { code: label.code, display: formatLabelCode(label.code), qrSrc: qr.src, modules: qr.modules };
+  });
+  // A logo padrão do core (/brand/...) não é a marca da instituição: sem logo própria, a etiqueta sai sem logo.
+  const logoUrl = brand.logoUrl && !brand.logoUrl.startsWith("/brand/") ? brand.logoUrl : null;
   return (
-    <main className="mx-auto w-full max-w-4xl space-y-6 bg-background p-6 text-foreground print:max-w-none print:p-0">
-      <header className="flex flex-wrap items-end justify-between gap-4 print:hidden">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Lote {batch.id} · {access.sector.name}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {plural(batch.labels.length, "etiqueta", "etiquetas")}. Imprima em papel adesivo, sem ajustar à página, e recorte. Depois de colar, leia a etiqueta com o celular para cadastrar o equipamento.
-          </p>
-        </div>
-        <PrintButton />
+    <main className="mx-auto w-full max-w-5xl space-y-6 bg-background p-6 text-foreground print:m-0 print:max-w-none print:p-0">
+      <header className="space-y-1 print:hidden">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Lote {batch.id} · {access.sector.name}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {plural(batch.labels.length, "etiqueta", "etiquetas")}. Imprima em papel adesivo e cole no equipamento. Depois, leia a etiqueta com o celular para cadastrá-lo.
+        </p>
       </header>
-      <ul className="grid grid-cols-3 gap-4 sm:grid-cols-4 print:grid-cols-4 print:gap-3">
-        {batch.labels.map((label) => (
-          <li key={label.code} className="break-inside-avoid rounded-md border p-2 print:rounded-none">
-            <LabelImage origin={origin} code={label.code} className="w-full" />
-          </li>
-        ))}
-      </ul>
+      <LabelSheet labels={labels.map(({ code, display, qrSrc }) => ({ code, display, qrSrc }))} modules={Math.max(21, ...labels.map((label) => label.modules))} logoUrl={logoUrl} />
     </main>
   );
 }
@@ -1258,7 +1475,19 @@ export async function ManagePage({ params }: { params: SectorParams }) {
       ) : (
         <>
           {current.hasFeature("assets") && <CategoriesAdmin sector={slug} lamp={current.hasFeature("lamp_hours")} categories={catalog.data.categories} />}
-          <LocationsAdmin sector={slug} locations={catalog.data.locations} />
+          <section className="space-y-3" aria-labelledby="patrimonio-manage-places">
+            <div className="space-y-1">
+              <h2 id="patrimonio-manage-places" className="text-lg font-semibold tracking-tight text-foreground">
+                Locais
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                A lista de locais é uma só para a instituição ({plural(catalog.data.locations.filter((location) => location.active).length, "local ativo", "locais ativos")}). Unidades, blocos e mesclas ficam com quem administra os locais.
+              </p>
+            </div>
+            <Button variant="outline" asChild>
+              <Link href={placesHref}>Abrir os locais</Link>
+            </Button>
+          </section>
         </>
       )}
     </Frame>

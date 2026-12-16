@@ -1,6 +1,6 @@
 {
   "name": "@venore/plugin-fem-patrimonio",
-  "version": "0.2.1",
+  "version": "0.4.0",
   "venore": {
     "key": "patrimonio"
   },
@@ -20,8 +20,12 @@
     "./migrations/*": "./migrations/*",
     "./package.json": "./package.json"
   },
+  "dependencies": {
+    "jsqr": "^1.4.0"
+  },
   "peerDependencies": {
     "drizzle-orm": ">=0.45",
+    "fflate": ">=0.8",
     "next": ">=16",
     "qrcode": ">=1.5",
     "react": ">=19",

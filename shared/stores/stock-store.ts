@@ -1,7 +1,8 @@
 import "server-only";
-import { and, asc, desc, eq, gte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { db } from "@venore/plugin-sdk";
-import { locations, stockItems, stockMovements } from "../../database/schema";
+import { locationAreas, locations, stockItems, stockMovements, units } from "../../database/schema";
+import { locationLabelSql } from "./place-store";
 
 // Leituras do estoque (schema `patrimonio`), sempre de UM setor. As escritas ficam em unit-of-work.ts, em transação.
 
@@ -10,7 +11,13 @@ export type StockMovementRow = typeof stockMovements.$inferSelect;
 export type StockItemRecord = StockItemRow & { locationName: string | null };
 
 function itemRecords() {
-  return db.select({ item: stockItems, locationName: locations.name }).from(stockItems).leftJoin(locations, eq(stockItems.locationId, locations.id));
+  // Sem local, o concat_ws devolve "" (não null): a tela trata os dois como "sem local".
+  return db
+    .select({ item: stockItems, locationName: sql<string | null>`nullif(${locationLabelSql}, '')` })
+    .from(stockItems)
+    .leftJoin(locations, eq(stockItems.locationId, locations.id))
+    .leftJoin(units, eq(locations.unitId, units.id))
+    .leftJoin(locationAreas, eq(locations.areaId, locationAreas.id));
 }
 
 export async function listStockItemRecords(sectorId: string): Promise<StockItemRecord[]> {

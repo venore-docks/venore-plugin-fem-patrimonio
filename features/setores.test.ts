@@ -39,8 +39,13 @@ vi.mock("../shared/stores/asset-store", () => ({
   listAssetRecords: (sectorId: string) => world().listAssetRecords(sectorId),
   listUnlabeledAssetRecords: (sectorId: string) => world().listUnlabeledAssetRecords(sectorId),
   listAssetEvents: (assetId: string) => world().listAssetEvents(assetId),
+  findAssetByLegacyTag: (tag: string) => world().findAssetByLegacyTag(tag),
   listRecentEvents: (sectorId: string, limit: number) => world().listRecentEvents(sectorId, limit),
   listEventsSince: (sectorId: string, since: Date) => world().listEventsSince(sectorId, since),
+}));
+vi.mock("../shared/stores/team-store", () => ({
+  listTeams: () => world().listTeams(),
+  latestAcceptances: (assetIds: string[], email: string) => world().latestAcceptances(assetIds, email),
 }));
 vi.mock("../shared/stores/label-store", () => ({
   findLabel: (code: string) => world().findLabel(code),

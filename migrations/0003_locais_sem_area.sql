@@ -1,0 +1,1 @@
+ALTER TABLE "patrimonio"."locations" DROP COLUMN "area";

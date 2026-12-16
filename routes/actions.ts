@@ -1,13 +1,26 @@
 "use server";
 
 import { isPluginActive, type OperationResult } from "@venore/plugin-sdk";
+import type { ImportPreview } from "../contracts/types";
 import { changeAssetStatusHandler } from "../features/change-asset-status/handler";
 import { editAssetHandler, type EditAssetForm } from "../features/edit-asset/handler";
 import { generateLabelsHandler } from "../features/generate-labels/handler";
 import { lendAssetHandler, returnAssetHandler } from "../features/lend-asset/handler";
+import { confirmImportHandler, previewImportHandler } from "../features/import-assets/handler";
 import { linkLabelHandler } from "../features/link-label/handler";
-import { saveCategoryHandler, saveLocationHandler } from "../features/manage-catalog/handler";
+import { saveCategoryFieldsHandler, saveCategoryHandler } from "../features/manage-catalog/handler";
+import {
+  addPlaceAdminHandler,
+  mergeLocationsHandler,
+  removePlaceAdminHandler,
+  reverseMergeHandler,
+  saveAreaHandler,
+  saveLocationHandler,
+  saveUnitHandler,
+} from "../features/manage-places/handler";
 import { removeAgentHandler, saveAgentHandler } from "../features/manage-members/handler";
+import { addTeamMemberHandler, removeTeamMemberHandler, saveTeamHandler } from "../features/manage-teams/handler";
+import { acceptTermHandler } from "../features/my-assets/handler";
 import { addSectorAdminHandler, removeSectorAdminHandler, saveSectorHandler } from "../features/manage-sectors/handler";
 import { moveAssetHandler } from "../features/move-asset/handler";
 import { moveStockHandler, type StockMovementForm } from "../features/move-stock/handler";
@@ -87,13 +100,35 @@ export async function reverseStockMovementAction(input: { movementId: string; re
   return run(() => reverseStockMovementHandler(input));
 }
 
-// Gestão do setor (administrador do setor)
-export async function saveLocationAction(input: { sector: string; id?: string; name: string; area: string; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
+// Locais da instituição (/patrimonio/locais)
+export async function saveLocationAction(input: { id?: string; name: string; unitId?: string; areaId?: string; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
   return run(() => saveLocationHandler(input));
 }
 
+export async function saveUnitAction(input: { id?: string; name: string; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
+  return run(() => saveUnitHandler(input));
+}
+
+export async function saveAreaAction(input: { id?: string; name: string; unitId?: string; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
+  return run(() => saveAreaHandler(input));
+}
+
+export async function mergeLocationsAction(input: { fromId: string; toId: string }): Promise<PatrimonioActionResult<{ mergeId: string; assets: number; stockItems: number }>> {
+  return run(() => mergeLocationsHandler(input));
+}
+
+export async function reverseMergeAction(input: { mergeId: string; reason?: string }): Promise<PatrimonioActionResult<{ mergeId: string; assets: number; stockItems: number; skipped: number }>> {
+  return run(() => reverseMergeHandler(input));
+}
+
+// Gestão do setor (administrador do setor)
+
 export async function saveCategoryAction(input: { sector: string; id?: string; name: string; tracksLampHours?: boolean; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
   return run(() => saveCategoryHandler(input));
+}
+
+export async function saveCategoryFieldsAction(input: { sector: string; categoryId: string; fields: { key?: string; label: string; type: string; required: boolean; options: string[] }[] }): Promise<PatrimonioActionResult<{ id: string; fields: number }>> {
+  return run(() => saveCategoryFieldsHandler(input));
 }
 
 export async function saveAgentAction(input: { sector: string; email: string; grants: string[] }): Promise<PatrimonioActionResult<{ email: string }>> {
@@ -105,6 +140,14 @@ export async function removeAgentAction(input: { sector: string; email: string }
 }
 
 // Administração do portal (/admin/patrimonio)
+export async function addPlaceAdminAction(input: { email: string }): Promise<PatrimonioActionResult<{ email: string }>> {
+  return run(() => addPlaceAdminHandler(input));
+}
+
+export async function removePlaceAdminAction(input: { email: string }): Promise<PatrimonioActionResult<{ email: string }>> {
+  return run(() => removePlaceAdminHandler(input));
+}
+
 export async function saveSectorAction(input: { id?: string; name: string; description: string; features: string[]; active?: boolean }): Promise<PatrimonioActionResult<{ id: string; slug: string }>> {
   return run(() => saveSectorHandler(input));
 }
@@ -115,4 +158,31 @@ export async function addSectorAdminAction(input: { sectorId: string; email: str
 
 export async function removeSectorAdminAction(input: { sectorId: string; email: string }): Promise<PatrimonioActionResult<{ email: string }>> {
   return run(() => removeSectorAdminHandler(input));
+}
+
+// Equipes da instituição
+export async function saveTeamAction(input: { id?: string | null; name: string; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
+  return run(() => saveTeamHandler(input));
+}
+
+export async function addTeamMemberAction(input: { teamId: string; email: string }): Promise<PatrimonioActionResult<{ email: string }>> {
+  return run(() => addTeamMemberHandler(input));
+}
+
+export async function removeTeamMemberAction(input: { teamId: string; email: string }): Promise<PatrimonioActionResult<{ email: string }>> {
+  return run(() => removeTeamMemberHandler(input));
+}
+
+// Meus equipamentos
+export async function acceptTermAction(input: { assetId: string }): Promise<PatrimonioActionResult<{ assetId: string }>> {
+  return run(() => acceptTermHandler(input));
+}
+
+// Importação de equipamentos por planilha (a tela lê o arquivo e manda a tabela: 1ª linha = cabeçalho)
+export async function previewImportAction(input: { sector: string; table: string[][] }): Promise<PatrimonioActionResult<ImportPreview>> {
+  return run(() => previewImportHandler(input));
+}
+
+export async function confirmImportAction(input: { sector: string; table: string[][] }): Promise<PatrimonioActionResult<{ imported: number; skipped: number }>> {
+  return run(() => confirmImportHandler(input));
 }

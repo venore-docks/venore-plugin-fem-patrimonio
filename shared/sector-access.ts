@@ -17,9 +17,16 @@ export type SectorAccess = {
 
 export type Access = {
   viewer: Person;
-  /** Os setores ativos em que a pessoa atua. Vazio = sem acesso: as telas respondem "não encontrado". */
+  /** Os setores ativos em que a pessoa atua. Vazio (e sem administrar locais) = sem acesso: as telas respondem "não encontrado". */
   sectors: SectorAccess[];
+  /** Administra os locais da instituição (definido em /admin/patrimonio): cria unidades e blocos e mescla locais. */
+  isLocationAdmin: boolean;
 };
+
+/** Quem entra na tela de locais: quem administra os locais ou administra algum setor (esses só criam e corrigem locais). */
+export function canEditPlaces(access: Access): boolean {
+  return access.isLocationAdmin || access.sectors.some((item) => item.role === "admin");
+}
 
 export function sectorAccessFor(viewer: Person, sector: SectorInfo & { description: string }, role: MemberRole, grants: unknown): SectorAccess {
   const capabilities = capabilitiesFor(sector.features, role, normalizeGrants(grants));

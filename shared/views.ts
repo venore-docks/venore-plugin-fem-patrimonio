@@ -1,4 +1,5 @@
 import type { AssetEventState, AssetState, AssetSummary, StockItemSummary } from "../contracts/types";
+import { normalizeCustomValues } from "./rules/custom-fields";
 import { assetDisplayName, assetWarnings } from "./rules/assets";
 import { stockWarning } from "./rules/stock";
 
@@ -11,12 +12,17 @@ export function toAssetState(row: AssetState): AssetState {
     id: row.id,
     assetNumber: row.assetNumber,
     labelCode: row.labelCode,
+    legacyTag: row.legacyTag,
     categoryId: row.categoryId,
     brand: row.brand,
     model: row.model,
     serial: row.serial,
     locationId: row.locationId,
     custodianName: row.custodianName,
+    responsibleEmail: row.responsibleEmail ?? null,
+    responsibleName: row.responsibleName ?? "",
+    teamId: row.teamId ?? null,
+    customValues: normalizeCustomValues(row.customValues),
     acquiredOn: row.acquiredOn,
     purchasePriceCents: row.purchasePriceCents,
     warrantyUntil: row.warrantyUntil,

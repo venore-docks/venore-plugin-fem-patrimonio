@@ -1,5 +1,6 @@
+import { sql } from "drizzle-orm";
 import { boolean, date, index, integer, jsonb, pgSchema, primaryKey, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
-import type { AssetEventData, AssetEventType, AssetStatus, StockMovementType } from "../../contracts/types";
+import type { AssetEventData, AssetEventType, AssetStatus, CustomFieldDef, StockMovementType } from "../../contracts/types";
 import type { AgentGrant, MemberRole, SectorFeature } from "../../shared/features";
 
 export const patrimonioSchema = pgSchema("patrimonio");
@@ -51,22 +52,133 @@ export const sectorMembers = patrimonioSchema.table(
   (table) => [primaryKey({ columns: [table.sectorId, table.email] }), index("sector_members_email_idx").on(table.email)],
 );
 
-// Onde os equipamentos ficam: salas, laboratórios, depósitos. `area` agrupa na tela (bloco, andar).
+// Locais da instituição: FEM > Unidade > Bloco/área > Sala (shared/rules/places.ts). FEM é a raiz fixa (não é linha);
+// unidade e bloco são opcionais e escolhidos de listas. `name_key` é o nome comparável (sem acento, minúsculo, "Sl."
+// por extenso, zeros à esquerda fora) e `scope` diz onde o item fica; o índice único parcial (só os ativos) impede
+// "Sala 1" e "Sala 01" no mesmo bloco, mesmo com dois envios simultâneos. Nada se apaga: o que sai de uso é desativado.
+
+// Unidade: Colégio Erasto Gaertner, Faculdade Fidelis, Lar Menonita...
+export const units = patrimonioSchema.table(
+  "units",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("units_name_key").on(table.nameKey).where(sql`${table.active}`)],
+);
+
+// Bloco ou área (Bloco A, Administrativo, 2º andar), dentro de uma unidade ou direto em FEM (`unit_id` nulo).
+// `scope` = id da unidade, ou vazio.
+export const locationAreas = patrimonioSchema.table(
+  "location_areas",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    unitId: text("unit_id").references(() => units.id),
+    scope: text("scope").notNull().default(""),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("location_areas_place_key").on(table.scope, table.nameKey).where(sql`${table.active}`)],
+);
+
+// Onde os equipamentos ficam: salas, laboratórios, depósitos. `scope` = "<unidade>/<bloco>" (vazio onde não há).
+// `merged_into_id`: o local foi mesclado em outro (location_merges) e por isso está inativo.
 export const locations = patrimonioSchema.table(
   "locations",
   {
     id: text("id")
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
+    unitId: text("unit_id").references(() => units.id),
+    areaId: text("area_id").references(() => locationAreas.id),
+    scope: text("scope").notNull().default("/"),
     name: text("name").notNull(),
-    area: text("area").notNull().default(""),
+    nameKey: text("name_key").notNull(),
+    mergedIntoId: text("merged_into_id"),
     active: boolean("active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("locations_name_key").on(table.name)],
+  (table) => [uniqueIndex("locations_place_key").on(table.scope, table.nameKey).where(sql`${table.active}`)],
+);
+
+// Quem administra os locais da instituição: cria unidades e blocos e mescla locais (definido em /admin/patrimonio).
+// Configuração, como sector_members: tirar a pessoa apaga a linha.
+export const locationAdmins = patrimonioSchema.table("location_admins", {
+  email: text("email").primaryKey(),
+  name: text("name").notNull(),
+  addedByName: text("added_by_name").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Mescla de locais: o local de origem (duplicado) sai das escolhas e o que estava nele vai para o destino. Cada
+// equipamento movido ganha um registro "moved" com `mergeId` no histórico; os itens de estoque movidos ficam em
+// `stock_item_ids`. Só inserções: o estorno é outra linha (`reverses_merge_id`, único: um estorno por mescla).
+export const locationMerges = patrimonioSchema.table(
+  "location_merges",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    seq: integer("seq").notNull().generatedAlwaysAsIdentity(),
+    fromLocationId: text("from_location_id")
+      .notNull()
+      .references(() => locations.id),
+    toLocationId: text("to_location_id")
+      .notNull()
+      .references(() => locations.id),
+    fromLabel: text("from_label").notNull(),
+    toLabel: text("to_label").notNull(),
+    assetCount: integer("asset_count").notNull().default(0),
+    stockItemIds: jsonb("stock_item_ids").$type<string[]>().notNull().default([]),
+    actorEmail: text("actor_email").notNull(),
+    actorName: text("actor_name").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+    reversesMergeId: text("reverses_merge_id"),
+    reversedByMergeId: text("reversed_by_merge_id"),
+  },
+  (table) => [index("location_merges_seq_idx").on(table.seq), uniqueIndex("location_merges_reverses_key").on(table.reversesMergeId)],
 );
 
 // Projetor, Notebook, Impressora... `tracks_lamp_hours` liga os campos de horas de lâmpada (projetor).
+// Equipes da instituição (lista única, como os locais): podem responder por equipamentos. Desativadas, nunca
+// apagadas. Os membros veem os equipamentos da equipe em "Meus equipamentos".
+export const teams = patrimonioSchema.table(
+  "teams",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("teams_name_key").on(table.nameKey).where(sql`${table.active}`)],
+);
+
+// Membros de uma equipe. Configuração (como sector_members): tirar alguém apaga a linha.
+export const teamMembers = patrimonioSchema.table(
+  "team_members",
+  {
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id),
+    email: text("email").notNull(),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.teamId, table.email] }), index("team_members_email_idx").on(table.email)],
+);
+
 export const assetCategories = patrimonioSchema.table(
   "asset_categories",
   {
@@ -78,6 +190,9 @@ export const assetCategories = patrimonioSchema.table(
       .references(() => sectors.id),
     name: text("name").notNull(),
     tracksLampHours: boolean("tracks_lamp_hours").notNull().default(false),
+    // Campos a mais que esta categoria pede no cadastro (definidos pelo administrador do setor). Um campo que sai da
+    // lista some da tela, mas o valor já gravado continua no equipamento e no histórico.
+    customFields: jsonb("custom_fields").$type<CustomFieldDef[]>().notNull().default([]),
     active: boolean("active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -127,6 +242,8 @@ export const assets = patrimonioSchema.table(
     // Número de patrimônio, em maiúsculas. Único na instituição, não só no setor. Pode ser corrigido: a etiqueta aponta para o id, não para o número.
     assetNumber: text("asset_number").notNull(),
     labelCode: text("label_code").references(() => labels.code),
+    // Etiqueta patrimonial antiga (código sem QR já colado no bem), maiúsculas, só letras e números. Única.
+    legacyTag: text("legacy_tag"),
     categoryId: text("category_id")
       .notNull()
       .references(() => assetCategories.id),
@@ -136,8 +253,16 @@ export const assets = patrimonioSchema.table(
     locationId: text("location_id")
       .notNull()
       .references(() => locations.id),
-    // Quem usa no dia a dia. Texto livre: nem todo responsável tem conta no portal.
+    // Quem usa no dia a dia. Texto livre: nem todo usuário tem conta no portal.
     custodianName: text("custodian_name").notNull().default(""),
+    // Responsável: uma pessoa com conta no portal (e-mail minúsculo, nome copiado) e/ou uma equipe da instituição.
+    responsibleEmail: text("responsible_email"),
+    responsibleName: text("responsible_name").notNull().default(""),
+    teamId: text("team_id").references(() => teams.id),
+    // Desde quando o responsável atual responde pelo equipamento: o aceite do termo só vale se for depois disto.
+    responsibleSince: timestamp("responsible_since", { withTimezone: true }),
+    // Valores dos campos a mais da categoria, por chave do campo. Texto (datas AAAA-MM-DD, números como texto).
+    customValues: jsonb("custom_values").$type<Record<string, string>>().notNull().default({}),
     acquiredOn: date("acquired_on", { mode: "string" }),
     purchasePriceCents: integer("purchase_price_cents"),
     warrantyUntil: date("warranty_until", { mode: "string" }),
@@ -154,10 +279,34 @@ export const assets = patrimonioSchema.table(
   (table) => [
     uniqueIndex("assets_asset_number_key").on(table.assetNumber),
     uniqueIndex("assets_label_code_key").on(table.labelCode),
+    uniqueIndex("assets_legacy_tag_key").on(table.legacyTag),
     index("assets_sector_idx").on(table.sectorId),
     index("assets_location_idx").on(table.locationId),
     index("assets_status_idx").on(table.status),
+    index("assets_responsible_idx").on(table.responsibleEmail),
+    index("assets_team_idx").on(table.teamId),
   ],
+);
+
+// Aceite do termo de responsabilidade: a pessoa confirma que recebeu e responde pelos equipamentos listados. Só
+// inserções (cada aceite é um registro, com os nomes copiados). Vale para o equipamento enquanto o responsável for o
+// mesmo (`assets.responsible_since` anterior ao aceite).
+export const responsibilityAcceptances = patrimonioSchema.table(
+  "responsibility_acceptances",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    email: text("email").notNull(),
+    name: text("name").notNull(),
+    // Texto do termo aceito (a versão em vigor no momento), para o registro valer sozinho.
+    termText: text("term_text").notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("responsibility_acceptances_asset_idx").on(table.assetId, table.email)],
 );
 
 // Histórico do equipamento. Só inserções; a única atualização permitida é marcar `reversed_by_event_id` no registro

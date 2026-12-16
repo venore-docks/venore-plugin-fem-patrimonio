@@ -26,7 +26,7 @@ export type ListAssetsResult = OperationResult<AssetList>;
 
 function matchesSearch(record: AssetRecord, search: string): boolean {
   if (!search) return true;
-  const haystack = normalizeForSearch(`${record.assetNumber} ${assetDisplayName(record)} ${record.serial} ${record.custodianName} ${record.locationName} ${record.labelCode ?? ""} ${record.loanedTo ?? ""}`);
+  const haystack = normalizeForSearch(`${record.assetNumber} ${assetDisplayName(record)} ${record.serial} ${record.custodianName} ${record.locationName} ${record.labelCode ?? ""} ${record.legacyTag ?? ""} ${record.loanedTo ?? ""} ${record.responsibleName} ${record.teamName ?? ""}`);
   return search.split(/\s+/).every((word) => haystack.includes(word));
 }
 
