@@ -1,7 +1,7 @@
 "use server";
 
 import { isPluginActive, type OperationResult } from "@venore/plugin-sdk";
-import type { ImportPreview, InventoryScan } from "../contracts/types";
+import type { ImportPreview, InventoryScan, Person } from "../contracts/types";
 import { closeInventoryHandler, scanInventoryHandler, startInventoryHandler, unmarkInventoryItemHandler } from "../features/inventory/handler";
 import { addAssetLinkHandler, removeAssetLinkHandler } from "../features/link-assets/handler";
 import { changeAssetStatusHandler } from "../features/change-asset-status/handler";
@@ -21,6 +21,7 @@ import {
   saveUnitHandler,
 } from "../features/manage-places/handler";
 import { removeAgentHandler, saveAgentHandler } from "../features/manage-members/handler";
+import { searchPeopleHandler } from "../features/search-people/handler";
 import { saveSupplierHandler } from "../features/manage-suppliers/handler";
 import { addTeamMemberHandler, removeTeamMemberHandler, saveTeamHandler } from "../features/manage-teams/handler";
 import { updateMaintenanceHandler } from "../features/update-maintenance/handler";
@@ -145,6 +146,11 @@ export async function saveAgentAction(input: { sector: string; email: string; gr
 
 export async function removeAgentAction(input: { sector: string; email: string }): Promise<PatrimonioActionResult<{ email: string }>> {
   return run(() => removeAgentHandler(input));
+}
+
+// Pessoas do portal por nome ou e-mail (o campo de escolher pessoa das telas de administração e o responsável)
+export async function searchPeopleAction(input: { query: string }): Promise<PatrimonioActionResult<Person[]>> {
+  return run(() => searchPeopleHandler(input));
 }
 
 // Administração do portal (/admin/patrimonio)

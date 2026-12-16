@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Button, Input } from "@venore/plugin-sdk/ui";
+import { Button, Input } from "@venore/plugin-sdk/ui";
+import { PersonPicker } from "./person-picker";
 import type { SectorAdminView, SectorFeature } from "../../contracts/types";
 import { FEATURE_INFO, SECTOR_FEATURES } from "../../shared/features";
 import { addSectorAdminAction, removeSectorAdminAction, saveSectorAction, type PatrimonioActionResult } from "../actions";
@@ -172,7 +173,7 @@ function SectorCard({ sector }: { sector: SectorAdminView }) {
         >
           <label className="min-w-56 flex-1 space-y-1.5 text-sm">
             <span className="sr-only">E-mail do novo administrador de {sector.name}</span>
-            <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="E-mail da conta no portal" maxLength={200} required />
+            <PersonPicker value={email} onChange={setEmail} exclude={sector.admins.map((admin) => admin.email)} label={`Administrador de ${sector.name}`} />
           </label>
           <Button type="submit" variant="outline" size="sm" disabled={busy}>
             Incluir administrador

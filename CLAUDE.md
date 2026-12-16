@@ -88,6 +88,9 @@ de tela em português.
   item travado (`lockStockItem`); nunca fica negativo. O saldo inicial é a primeira entrada.
 - **Horas de lâmpada** vêm de `asset_categories.tracks_lamp_hours` (e do recurso `lamp_hours` do setor), não do nome
   da categoria.
+- **Escolher pessoa** (`routes/ui/person-picker.tsx`, `features/search-people`): todo campo de pessoa do portal usa o
+  `PersonPicker` (busca por nome enquanto digita, como no resto do site); nunca um campo só de e-mail. A busca
+  (`searchPeopleAction`) só responde a quem tem papel aqui; o valor que sai é sempre o e-mail.
 - **Pessoas = e-mail minúsculo**; o nome é copiado para o registro. **Datas** são dias (AAAA-MM-DD) no fuso de São
   Paulo (`shared/dates.ts`). **Dinheiro** em centavos inteiros (`shared/rules/money.ts`).
 - **Telas** (`routes/public/pages.tsx`): cada página chama `enterSector()` (plugin ativo, login, vínculo com o setor do
@@ -116,7 +119,7 @@ powershell -NoProfile -File scripts\verify.ps1
 
 Roda os testes unitários, o `tsc` e o `eslint` do core com este repo apontado como dependência, e devolve o core ao
 estado anterior no fim (`-Only tests|tsc|lint` roda uma etapa só). Os testes dos casos de uso
-(`features/equipamentos.test.ts`, `features/setores.test.ts`, `features/locais.test.ts`, `features/responsaveis.test.ts`, `features/fase3.test.ts`) usam um banco em memória (`tests/support/fake-world.ts`): cobrem as regras, não a
+(`features/equipamentos.test.ts`, `features/setores.test.ts`, `features/locais.test.ts`, `features/responsaveis.test.ts`, `features/fase3.test.ts`, `features/pessoas.test.ts`) usam um banco em memória (`tests/support/fake-world.ts`): cobrem as regras, não a
 concorrência nem o SQL.
 
 ## Versão

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button, Input, Textarea } from "@venore/plugin-sdk/ui";
+import { PersonPicker } from "./person-picker";
 import { ACTIVE_STATUSES, STATUS_LABEL, type CategoryOption, type CustomFieldDef, type LocationOption, type SupplierOption, type TeamOption } from "../../contracts/types";
 import { assetHref, assetsHref } from "../../shared/links";
 import { formatLabelCode } from "../../shared/rules/labels";
@@ -21,6 +22,8 @@ export type AssetFormValues = {
   serial: string;
   custodianName: string;
   responsibleEmail: string;
+  /** Nome de quem já é o responsável (só para mostrar; o que vale é o e-mail). */
+  responsibleName?: string;
   teamId: string;
   customValues: Record<string, string>;
   purchaseSupplierId: string;
@@ -85,6 +88,7 @@ export function AssetForm({ sector, categories, locations, teams, suppliers, can
   const router = useRouter();
   const [busy, startTransition] = useTransition();
   const [categoryId, setCategoryId] = useState(editing?.values.categoryId ?? "");
+  const [responsibleEmail, setResponsibleEmail] = useState(editing?.values.responsibleEmail ?? "");
   const [error, setError] = useState<string | null>(null);
   const values = editing?.values;
   const selectedCategory = categories.find((category) => category.id === categoryId);
@@ -192,7 +196,7 @@ export function AssetForm({ sector, categories, locations, teams, suppliers, can
           <Input name="serial" defaultValue={values?.serial} maxLength={80} className="font-mono" />
         </Field>
         <Field label="Responsável" optional hint="E-mail da conta da pessoa no portal. Ela vê o equipamento em Meus equipamentos.">
-          <Input type="email" name="responsibleEmail" defaultValue={values?.responsibleEmail} placeholder="nome@escola" maxLength={200} autoComplete="off" />
+          <PersonPicker name="responsibleEmail" value={responsibleEmail} onChange={setResponsibleEmail} initialName={values?.responsibleName || null} label="Responsável pelo equipamento" />
         </Field>
         <Field label="Equipe responsável" optional>
           <select name="teamId" defaultValue={values?.teamId ?? ""} className={FIELD_CLASS}>

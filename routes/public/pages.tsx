@@ -873,6 +873,7 @@ export async function EditAssetPage({ params }: { params: AssetParams }) {
             serial: asset.serial,
             custodianName: asset.custodianName,
             responsibleEmail: asset.responsibleEmail ?? "",
+            responsibleName: asset.responsibleName,
             teamId: asset.teamId ?? "",
             customValues: asset.customValues,
             purchaseSupplierId: asset.purchaseSupplierId ?? "",

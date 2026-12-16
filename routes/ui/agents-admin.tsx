@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Button, Input } from "@venore/plugin-sdk/ui";
+import { Button } from "@venore/plugin-sdk/ui";
+import { PersonPicker } from "./person-picker";
 import type { AgentGrant, MemberView } from "../../contracts/types";
 import { GRANT_INFO } from "../../shared/features";
 import { removeAgentAction, saveAgentAction, type PatrimonioActionResult } from "../actions";
@@ -147,7 +148,7 @@ export function AgentsAdmin({ sector, members, grants }: Props) {
       >
         <label className="block space-y-1.5 text-sm">
           <span className="block font-medium text-foreground">Incluir agente</span>
-          <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="E-mail da conta da pessoa no portal" maxLength={200} required />
+          <PersonPicker value={email} onChange={setEmail} exclude={members.map((member) => member.email)} label="Agente do setor" />
         </label>
         <GrantChecks grants={grants} selected={selected} onToggle={(grant) => setSelected(toggled(selected, grant))} />
         <Button type="submit" variant="outline" disabled={busy}>

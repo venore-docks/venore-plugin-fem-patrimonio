@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.2
+
+- **Escolher pessoa pelo nome**: onde antes era preciso digitar o e-mail (equipes, agentes do setor, administradores de
+  setor e de locais, e o responsável do equipamento), agora basta digitar parte do nome: a lista de contas do portal
+  aparece enquanto se digita ("Daniel..." já mostra quem é Daniel). Quem já está na lista não reaparece; um e-mail
+  inteiro digitado continua valendo. A busca só responde para quem administra o Patrimônio, administra locais ou atua
+  em algum setor. Sem migration.
+
 ## v0.5.1
 
 - Equipamento em chamado do Colabora: a recusa agora diz o motivo. Setor sem o recurso "Chamados (Colabora)" (com o

@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button, Input } from "@venore/plugin-sdk/ui";
+import { PersonPicker } from "./person-picker";
 import type { TeamListItem } from "../../contracts/types";
 import { addTeamMemberAction, removeTeamMemberAction, saveTeamAction, type PatrimonioActionResult } from "../actions";
 import { UNDO_TOAST_MS } from "./use-run";
@@ -118,8 +119,8 @@ function TeamCard({ team }: { team: TeamListItem }) {
           }}
         >
           <label className="min-w-56 flex-1 text-sm">
-            <span className="sr-only">E-mail de quem entra em {team.name}</span>
-            <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="E-mail da conta no portal" maxLength={200} required />
+            <span className="sr-only">Pessoa que entra em {team.name}</span>
+            <PersonPicker value={email} onChange={setEmail} exclude={team.members.map((member) => member.email)} label={`Pessoa que entra em ${team.name}`} />
           </label>
           <Button type="submit" variant="outline" size="sm" disabled={busy}>
             Incluir
