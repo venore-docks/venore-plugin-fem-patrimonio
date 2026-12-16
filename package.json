@@ -1,6 +1,6 @@
 {
   "name": "@venore/plugin-fem-patrimonio",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "venore": {
     "key": "patrimonio"
   },
@@ -21,7 +21,8 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "jsqr": "^1.4.0"
+    "jsqr": "^1.4.0",
+    "pdf-lib": "^1.17.1"
   },
   "peerDependencies": {
     "drizzle-orm": ">=0.45",

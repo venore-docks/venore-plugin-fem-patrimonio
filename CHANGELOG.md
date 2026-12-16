@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.8.5
+
+- **Telas com a mesma largura de menu**: as abas do setor ficam sempre na largura cheia; nas telas curtas (Ler
+  etiqueta, formulários) só o conteúdo estreita.
+- **PDF A4 das etiquetas**: a folha de impressão baixa um PDF já no papel do modelo, com várias etiquetas por folha
+  (o padrão passou a ser A4 com 24 etiquetas de 70 × 37 mm; os rolos térmicos continuam na lista). "Imprimir pelo
+  navegador" segue como alternativa.
+- **Lote de até 240 etiquetas** (10 folhas A4), em vez de 60.
+
 ## v0.8.4
 
 - **Apagar etiquetas**: na página do lote, o administrador do setor apaga as etiquetas livres ("Apagar lote" quando

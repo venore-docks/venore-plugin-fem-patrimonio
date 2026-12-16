@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { qrImage } from "../label-image";
-import { LABEL_TEMPLATES, MIN_QR_SYMBOL_MM, QR_QUIET_MODULES, TEXT_LINE_RATIO, findTemplate, labelLayout, labelsPerPage, paginate } from "./label-layout";
+import { LABEL_TEMPLATES, MIN_QR_SYMBOL_MM, QR_QUIET_MODULES, TEXT_LINE_RATIO, findTemplate, labelLayout, labelPosition, labelsPerPage, paginate } from "./label-layout";
 import { normalizeLegacyTag } from "./labels";
 import { mergeMoveData, mergeProblem, mergeReversalData } from "./merges";
 import { cleanPlaceName, locationScope, placeKey, placeLabel, similarPlaces } from "./places";
@@ -140,7 +140,10 @@ describe("etiqueta impressa", () => {
     const a4 = findTemplate("a4-70x37");
     expect(labelsPerPage(a4)).toBe(24);
     expect(paginate(Array.from({ length: 30 }, (_, index) => index), a4).map((page) => page.length)).toEqual([24, 6]);
-    expect(findTemplate("nao-existe").key).toBe("rolo-50x30");
+    expect(findTemplate("nao-existe").key).toBe("a4-70x37");
+    expect(labelPosition(findTemplate("a4-70x37"), 0)).toEqual({ left: 0, top: 0.5 });
+    expect(labelPosition(findTemplate("a4-70x37"), 4)).toEqual({ left: 70, top: 37.5 });
+    expect(labelPosition(findTemplate("a4-50x30"), 35)).toEqual({ left: 155, top: 253.5 });
   });
 
   it("com as linhas de texto, a logo cede espaço e a coluna cabe na altura da etiqueta", () => {

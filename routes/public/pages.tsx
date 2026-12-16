@@ -1479,7 +1479,7 @@ export async function LabelPrintPage({ params }: { params: Promise<{ lote: strin
           {plural(batch.labels.length, "etiqueta", "etiquetas")}. Imprima em papel adesivo e cole no equipamento. Depois, leia a etiqueta com o celular para cadastrá-lo.
         </p>
       </header>
-      <LabelSheet labels={labels.map(({ code, display, qrSrc, lines }) => ({ code, display, qrSrc, lines }))} modules={Math.max(21, ...labels.map((label) => label.modules))} logoUrl={logoUrl} />
+      <LabelSheet labels={labels.map(({ code, display, qrSrc, lines }) => ({ code, display, qrSrc, lines }))} modules={Math.max(21, ...labels.map((label) => label.modules))} logoUrl={logoUrl} fileName={`etiquetas-lote-${batch.id}`} />
     </main>
   );
 }
@@ -1521,7 +1521,7 @@ export async function AssetLabelPrintPage({ params }: { params: Promise<{ assetI
         </h1>
         <p className="text-sm text-muted-foreground">Reimpressão da etiqueta deste equipamento: o código e o QR são os mesmos; o texto sai com os dados de agora.</p>
       </header>
-      <LabelSheet labels={[{ code, display: formatLabelCode(code), qrSrc: qr.src, lines: labelLines(sectorName, formatAssetNumber(asset.assetNumber)) }]} modules={Math.max(21, qr.modules)} logoUrl={logoUrl} />
+      <LabelSheet labels={[{ code, display: formatLabelCode(code), qrSrc: qr.src, lines: labelLines(sectorName, formatAssetNumber(asset.assetNumber)) }]} modules={Math.max(21, qr.modules)} logoUrl={logoUrl} fileName={`etiqueta-${code}`} />
     </main>
   );
 }

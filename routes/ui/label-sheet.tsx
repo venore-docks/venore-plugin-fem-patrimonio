@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useSyncExternalStore } from "react";
-import { Printer } from "lucide-react";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { Download, Printer } from "lucide-react";
+import { toast } from "sonner";
 import { Button, Input } from "@venore/plugin-sdk/ui";
-import { DEFAULT_TEMPLATE_KEY, LABEL_TEMPLATES, MIN_QR_SYMBOL_MM, TEXT_LINE_RATIO, findTemplate, labelLayout, labelsPerPage, paginate, type LabelTemplate } from "../../shared/rules/label-layout";
+import { DEFAULT_TEMPLATE_KEY, LABEL_TEMPLATES, MIN_QR_SYMBOL_MM, TEXT_LINE_RATIO, findTemplate, labelLayout, labelPosition, labelsPerPage, paginate, type LabelTemplate } from "../../shared/rules/label-layout";
 import { FIELD_CLASS, Field } from "./fields";
 
 // Folha de impressão das etiquetas, montada em milímetros: `@page` com a medida do papel e cada etiqueta posicionada
@@ -119,7 +120,8 @@ function LabelCell({ label, lines, template, modules, logoUrl, blackLogo }: { la
 }
 
 /** `logoUrl` nulo: a instituição desligou a logo (/admin/patrimonio) ou a marca do portal não tem logo própria. */
-export function LabelSheet({ labels, modules, logoUrl }: { labels: SheetLabel[]; modules: number; logoUrl: string | null }) {
+export function LabelSheet({ labels, modules, logoUrl, fileName }: { labels: SheetLabel[]; modules: number; logoUrl: string | null; /** Nome do PDF baixado, sem extensão. */ fileName: string }) {
+  const [building, setBuilding] = useState(false);
   // As escolhas ficam no navegador; no servidor (e no primeiro quadro) vale o padrão.
   const stored = useSyncExternalStore(subscribe, readStored, () => null);
   const settings = useMemo(() => parseSettings(stored), [stored]);
@@ -133,6 +135,25 @@ export function LabelSheet({ labels, modules, logoUrl }: { labels: SheetLabel[];
   const skip = perPage > 1 ? Math.min(settings.skip, perPage - 1) : 0;
   const pages = paginate<SheetLabel | null>([...Array.from({ length: skip }, () => null), ...labels], template);
   const update = (patch: Partial<Settings>) => saveSettings({ ...settings, ...patch });
+
+  // O PDF sai com o papel do modelo (A4 nas folhas): abrir e imprimir em tamanho real, sem depender das margens do navegador.
+  async function downloadPdf() {
+    setBuilding(true);
+    try {
+      const { buildLabelPdf } = await import("./label-pdf");
+      const bytes = await buildLabelPdf({ labels, template, modules, extraLines: extraLine, skip, logoUrl, blackLogo: settings.blackLogo });
+      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${fileName}.pdf`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch {
+      toast.error("Não deu para gerar o PDF. Tente de novo ou use Imprimir pelo navegador.");
+    } finally {
+      setBuilding(false);
+    }
+  }
 
   return (
     <>
@@ -170,12 +191,18 @@ export function LabelSheet({ labels, modules, logoUrl }: { labels: SheetLabel[];
           </p>
         )}
         <p className="text-sm text-muted-foreground">
-          Na janela de impressão, escolha o tamanho de papel do modelo, margens “Nenhuma” e escala 100% (sem ajustar à página). A prévia abaixo está em tamanho real.
+          O PDF já sai no papel do modelo. Ao imprimir, use tamanho real (100%, sem “ajustar à página”). A prévia abaixo está em tamanho real.
         </p>
-        <Button onClick={() => window.print()}>
-          <Printer className="size-4" />
-          Imprimir
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={() => void downloadPdf()} disabled={building}>
+            <Download className="size-4" />
+            {building ? "Gerando PDF…" : "Baixar PDF para imprimir"}
+          </Button>
+          <Button variant="ghost" onClick={() => window.print()}>
+            <Printer className="size-4" />
+            Imprimir pelo navegador
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-col items-start gap-6 overflow-x-auto print:block print:gap-0 print:overflow-visible">
@@ -188,15 +215,14 @@ export function LabelSheet({ labels, modules, logoUrl }: { labels: SheetLabel[];
           >
             {page.map((label, index) => {
               if (!label) return null;
-              const column = index % template.columns;
-              const row = Math.floor(index / template.columns);
+              const position = labelPosition(template, index);
               return (
                 <div
                   key={label.code}
                   className="absolute outline outline-1 outline-border/60 print:outline-0"
                   style={{
-                    left: mm(template.marginLeft + column * (template.label.width + template.gapX)),
-                    top: mm(template.marginTop + row * (template.label.height + template.gapY)),
+                    left: mm(position.left),
+                    top: mm(position.top),
                   }}
                 >
                   <LabelCell label={label} lines={[...label.lines, ...extraLine]} template={template} modules={modules} logoUrl={logoUrl} blackLogo={settings.blackLogo} />

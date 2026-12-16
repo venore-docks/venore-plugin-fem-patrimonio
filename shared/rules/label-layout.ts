@@ -86,7 +86,8 @@ export const LABEL_TEMPLATES: readonly LabelTemplate[] = [
   },
 ];
 
-export const DEFAULT_TEMPLATE_KEY = "rolo-50x30";
+// Quem não escolheu modelo imprime em folha A4 comum (a impressora de rolo é a exceção).
+export const DEFAULT_TEMPLATE_KEY = "a4-70x37";
 
 export function findTemplate(key: unknown): LabelTemplate {
   return LABEL_TEMPLATES.find((template) => template.key === key) ?? LABEL_TEMPLATES.find((template) => template.key === DEFAULT_TEMPLATE_KEY)!;
@@ -149,6 +150,13 @@ export function labelLayout(template: LabelTemplate, qrModules: number, lineCoun
 /** Quantas etiquetas cabem numa página. */
 export function labelsPerPage(template: LabelTemplate): number {
   return template.columns * template.rows;
+}
+
+/** Canto superior esquerdo da etiqueta de posição `index` (0 = primeira da página), em mm a partir do canto da folha. */
+export function labelPosition(template: LabelTemplate, index: number): { left: number; top: number } {
+  const column = index % template.columns;
+  const row = Math.floor(index / template.columns);
+  return { left: round(template.marginLeft + column * (template.label.width + template.gapX)), top: round(template.marginTop + row * (template.label.height + template.gapY)) };
 }
 
 /** Os códigos divididos em páginas do modelo. */

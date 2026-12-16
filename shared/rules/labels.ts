@@ -4,7 +4,8 @@
 
 export const LABEL_ALPHABET = "ACDEFGHJKMNPQRTUVWXY3479";
 export const LABEL_LENGTH = 6;
-export const MAX_LABELS_PER_BATCH = 60;
+/** 10 folhas A4 de 24 etiquetas. */
+export const MAX_LABELS_PER_BATCH = 240;
 
 /** Tira traço, espaços e o que mais vier; maiúsculas. */
 export function normalizeLabelCode(value: unknown): string {

@@ -479,8 +479,8 @@ describe("lote de etiquetas", () => {
 
   it("recusa quantidade fora da faixa", async () => {
     const projectors = world().addCategory("Projetor multimídia", { labelPrefix: "PRJ" });
-    for (const quantity of ["", "0", "61", "dez", "2.5"]) {
-      expect(failureOf(await generateLabels(technician, { categoryId: projectors.id, quantity })).message).toBe("Entre 1 e 60 etiquetas por lote.");
+    for (const quantity of ["", "0", "241", "dez", "2.5"]) {
+      expect(failureOf(await generateLabels(technician, { categoryId: projectors.id, quantity })).message).toBe("Entre 1 e 240 etiquetas por lote.");
     }
     expect(world().labels).toHaveLength(0);
   });

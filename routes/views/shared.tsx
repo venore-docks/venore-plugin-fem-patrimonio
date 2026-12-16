@@ -166,24 +166,27 @@ export function Frame({
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn("w-full space-y-6 pt-2 pb-8", width === "wide" ? "max-w-5xl" : width === "medium" ? "max-w-3xl" : "max-w-xl")}>
+    // O menu do setor fica sempre na largura cheia (não muda de uma aba para outra); só o conteúdo estreita.
+    <div className="w-full max-w-5xl space-y-6 pt-2 pb-8">
       {nav && <SectorTabs active={tab} nav={nav} />}
-      <header className="space-y-4">
-        {back && (
-          <Link href={back.href} className="-my-1.5 inline-flex items-center gap-1.5 py-1.5 text-sm text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="size-4 rtl:rotate-180" />
-            {back.label}
-          </Link>
-        )}
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="min-w-0 space-y-1">
-            <h1 className="text-2xl font-semibold tracking-tight break-words text-foreground">{title}</h1>
-            {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+      <div className={cn("w-full space-y-6", width === "medium" ? "max-w-3xl" : width === "narrow" ? "max-w-xl" : null)}>
+        <header className="space-y-4">
+          {back && (
+            <Link href={back.href} className="-my-1.5 inline-flex items-center gap-1.5 py-1.5 text-sm text-muted-foreground hover:text-foreground">
+              <ArrowLeft className="size-4 rtl:rotate-180" />
+              {back.label}
+            </Link>
+          )}
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-0 space-y-1">
+              <h1 className="text-2xl font-semibold tracking-tight break-words text-foreground">{title}</h1>
+              {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+            </div>
+            {actions}
           </div>
-          {actions}
-        </div>
-      </header>
-      {children}
+        </header>
+        {children}
+      </div>
     </div>
   );
 }
