@@ -18,7 +18,7 @@ import type { PatrimonioActionResult } from "../actions";
 
 // "Apagar" de um cadastro de apoio (categoria, unidade, bloco, local, fornecedor), ao lado de "Desativar". Pede
 // confirmação num diálogo; o servidor só apaga o que nunca foi usado e, se já foi, diz por quê e sugere desativar.
-export function DeleteRecordButton({ what, name, action, done }: { what: string; name: string; action: () => Promise<PatrimonioActionResult<{ id: string }>>; done: string }) {
+export function DeleteRecordButton({ what, name, action, done, blocked }: { what: string; name: string; action: () => Promise<PatrimonioActionResult<{ id: string }>>; done: string; /** Já se sabe que não dá para apagar: o diálogo explica em vez de oferecer o botão. */ blocked?: string | null }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, startTransition] = useTransition();
@@ -49,13 +49,17 @@ export function DeleteRecordButton({ what, name, action, done }: { what: string;
           <AlertDialogTitle>
             Apagar {what} “{name}”?
           </AlertDialogTitle>
-          <AlertDialogDescription>Some de vez da lista e não dá para desfazer. Só se apaga o que nunca foi usado; se já foi, o sistema avisa e você pode desativar em vez de apagar.</AlertDialogDescription>
+          <AlertDialogDescription>
+            {blocked ?? "Some de vez da lista e não dá para desfazer. Só se apaga o que nunca foi usado; se já foi, o sistema avisa e você pode desativar em vez de apagar."}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel>
-          <Button type="button" variant="destructive" disabled={busy} onClick={confirm}>
-            {busy ? "Apagando…" : "Apagar"}
-          </Button>
+          <AlertDialogCancel disabled={busy}>{blocked ? "Entendi" : "Cancelar"}</AlertDialogCancel>
+          {!blocked && (
+            <Button type="button" variant="destructive" disabled={busy} onClick={confirm}>
+              {busy ? "Apagando…" : "Apagar"}
+            </Button>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

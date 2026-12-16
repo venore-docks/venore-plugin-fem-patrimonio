@@ -320,7 +320,16 @@ function LocationRow({ data, location, highlighted }: { data: PlacesData; locati
           >
             {location.active ? "Desativar" : "Reativar"}
           </button>
-          {location.assetCount === 0 && location.stockCount === 0 && <DeleteRecordButton what="o local" name={location.name} done="Local apagado." action={() => deletePlaceAction({ kind: "location", id: location.id })} />}
+          {/* Sempre à vista: se o local já foi usado, o servidor diz onde e sugere desativar. */}
+          <DeleteRecordButton
+            what="o local"
+            name={location.name}
+            done="Local apagado."
+            blocked={
+              location.assetCount + location.stockCount > 0
+                ? `Não dá para apagar: o local tem ${[location.assetCount ? plural(location.assetCount, "equipamento", "equipamentos") : null, location.stockCount ? plural(location.stockCount, "item de estoque", "itens de estoque") : null].filter(Boolean).join(" e ")}. Desative-o para tirá-lo das escolhas, ou mescle com o local certo. Se o que está nele é cadastro de teste, apague antes pela ficha de cada um.`
+                : null
+            } action={() => deletePlaceAction({ kind: "location", id: location.id })} />
         </>
       )}
     </li>

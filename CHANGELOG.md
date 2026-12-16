@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.3
+
+- **Menu sem barra de rolagem**: as abas do Patrimônio quebram em outra linha quando não cabem.
+- **Apagar local sempre à vista**: no local com equipamentos ou estoque, o diálogo explica por que não dá para apagar
+  e o que fazer (desativar, mesclar ou apagar antes os cadastros de teste).
+
 ## v0.8.2
 
 - **Locais e Fornecedores no menu**: viraram abas do Patrimônio (para administradores de setor e de locais); a tela

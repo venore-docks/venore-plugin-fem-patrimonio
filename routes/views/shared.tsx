@@ -121,7 +121,7 @@ function SectorTabs({ active, nav }: { active: TabKey; nav: SectorNav }) {
         )}
 
       </p>
-      <nav aria-label={`Patrimônio: ${nav.name}`} className="flex gap-5 overflow-x-auto border-b text-sm">
+      <nav aria-label={`Patrimônio: ${nav.name}`} className="flex flex-wrap gap-x-5 border-b text-sm">
         {tabs
           .filter((tab) => tab.show)
           .map((tab) => (
