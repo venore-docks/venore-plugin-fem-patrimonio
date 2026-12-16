@@ -23,7 +23,7 @@ import {
 import { removeAgentHandler, saveAgentHandler } from "../features/manage-members/handler";
 import { searchPeopleHandler } from "../features/search-people/handler";
 import { saveSupplierHandler } from "../features/manage-suppliers/handler";
-import { saveBadgeSettingsHandler } from "../features/manage-display/handler";
+import { saveBadgeSettingsHandler, saveLabelLogoHandler } from "../features/manage-display/handler";
 import { addTeamMemberHandler, removeTeamMemberHandler, saveTeamHandler } from "../features/manage-teams/handler";
 import { updateMaintenanceHandler } from "../features/update-maintenance/handler";
 import { acceptTermHandler } from "../features/my-assets/handler";
@@ -89,7 +89,7 @@ export async function reverseAssetEventAction(input: { eventId: string; reason?:
   return run(() => reverseAssetEventHandler(input));
 }
 
-export async function generateLabelsAction(input: { sector: string; quantity: string }): Promise<PatrimonioActionResult<{ batchId: number; codes: string[] }>> {
+export async function generateLabelsAction(input: { sector: string; categoryId: string; quantity: string }): Promise<PatrimonioActionResult<{ batchId: number; codes: string[] }>> {
   return run(() => generateLabelsHandler(input));
 }
 
@@ -133,7 +133,7 @@ export async function reverseMergeAction(input: { mergeId: string; reason?: stri
 
 // Gestão do setor (administrador do setor)
 
-export async function saveCategoryAction(input: { sector: string; id?: string; name: string; tracksLampHours?: boolean; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
+export async function saveCategoryAction(input: { sector: string; id?: string; name: string; labelPrefix?: string; tracksLampHours?: boolean; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
   return run(() => saveCategoryHandler(input));
 }
 
@@ -205,6 +205,10 @@ export async function confirmImportAction(input: { sector: string; table: string
 // Fornecedores e assistências da instituição
 export async function saveBadgeSettingsAction(input: { labelTone: string; assetNumberTone: string }): Promise<PatrimonioActionResult<{ labelTone: string; assetNumberTone: string }>> {
   return run(() => saveBadgeSettingsHandler(input));
+}
+
+export async function saveLabelLogoAction(input: { labelLogo: boolean }): Promise<PatrimonioActionResult<{ labelLogo: boolean }>> {
+  return run(() => saveLabelLogoHandler(input));
 }
 
 export async function saveSupplierAction(input: { id?: string | null; name: string; contact?: string; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {

@@ -46,8 +46,12 @@ de tela em português.
   move equipamentos (um `moved` com `mergeId` cada, que só se desfaz desfazendo a mescla) e itens de estoque, e
   desativa a origem (`merged_into_id`). Quem administra locais está em `location_admins` (`Access.isLocationAdmin`);
   administrador de setor cria e corrige locais (`requirePlaces("edit" | "manage")`).
-- **Etiqueta** (`shared/rules/labels.ts`): 6 caracteres de um alfabeto sem os pares que se confundem, mostrados juntos
-  (`formatLabelCode`, sem hífen). Nasce livre, num lote. Só a edição do cadastro (`editAsset`) troca a etiqueta de um
+- **Etiqueta** (`shared/rules/labels.ts`): 6 caracteres, mostrados em dois grupos (`formatLabelCode`: `PRJ AAC`). Os
+  3 primeiros são o prefixo da categoria (`asset_categories.label_prefix`: 3 letras definidas pelo administrador do
+  setor, únicas na instituição, fixas depois do primeiro lote; NENHUM prefixo fica no código); os 3 últimos, a
+  sequência num alfabeto sem os pares que se confundem (`nextSequenceCodes`, com a categoria travada por
+  `lockCategory`). O lote é de uma categoria (`label_batches.category_id`) e a etiqueta só se liga a equipamento dela
+  (`labelProblem`); lote antigo, sem categoria, tem códigos sorteados e serve a qualquer categoria. Nasce livre, num lote. Só a edição do cadastro (`editAsset`) troca a etiqueta de um
   equipamento: a nova precisa ser livre do setor, a antiga volta a ficar livre (`releaseLabel`) e o histórico guarda
   `labelCode` de/para. Ler o QR (`linkLabel`) só liga etiqueta em quem está sem. O QR leva só `<portal>/q/<código>`. O plugin lê apenas as etiquetas
   que ele gerou. O lote é de um setor e a etiqueta só se liga a equipamento desse setor. `labels.target_type` já
@@ -55,6 +59,10 @@ de tela em português.
 - **Número de patrimônio** (`shared/rules/asset-number.ts`): 6 dígitos, guardados só com os dígitos
   (`normalizeAssetNumber`) e mostrados como `000 000` (`formatAssetNumber`). Outro formato fica como foi digitado.
   Único na instituição; corrigido pela edição, com registro no histórico.
+- **Etiqueta impressa** (`routes/ui/label-sheet.tsx`, `shared/rules/label-layout.ts`): QR à esquerda; à direita logo,
+  código, fio e linhas (setor, `Pat. 000 000`). O código e o QR não mudam; o texto é do momento da impressão (reimprimir
+  pela ficha: `/ext/patrimonio/etiqueta/:assetId`). A logo entra se `display_settings.label_logo` (em
+  `/admin/patrimonio`) e a marca do portal tiver logo própria. Preto puro: texto e fio em SVG, nunca cor do tema.
 - **Selos dos códigos** (`routes/views/code-badge.tsx`, `shared/rules/badges.ts`): etiqueta e patrimônio aparecem em
   selos nas listas e na ficha, a etiqueta primeiro. O tom de cada um vem de `display_settings` (uma linha, configurada
   em `/admin/patrimonio`; sem linha, os padrões) e vira tokens do tema; nunca cor literal.

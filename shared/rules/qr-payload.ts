@@ -1,4 +1,4 @@
-import { LABEL_ALPHABET, LABEL_LENGTH, QR_PATH, isLabelCode, normalizeLabelCode } from "./labels";
+import { LABEL_ALPHABET, LABEL_LENGTH, LABEL_PREFIX_LENGTH, QR_PATH, isLabelCode, normalizeLabelCode } from "./labels";
 
 // O que a câmera leu num QR, transformado no código da etiqueta. Puro (servidor, navegador e testes).
 //
@@ -36,7 +36,8 @@ export function readQrPayload(text: unknown): QrReading {
   const code = normalizeLabelCode(raw);
   if (code.length !== LABEL_LENGTH) return { kind: "invalid", message: NOT_OURS };
   if (!isLabelCode(code)) {
-    const wrong = [...new Set([...code].filter((char) => !LABEL_ALPHABET.includes(char)))].join(", ");
+    // O prefixo aceita qualquer letra; a sequência, só o alfabeto sem os pares que se confundem.
+    const wrong = [...new Set([...code].filter((char, index) => (index < LABEL_PREFIX_LENGTH ? !/[A-Z]/.test(char) && !LABEL_ALPHABET.includes(char) : !LABEL_ALPHABET.includes(char))))].join(", ");
     return { kind: "invalid", message: `O código lido tem caracteres que as etiquetas não usam (${wrong}).` };
   }
   return { kind: "label", code };

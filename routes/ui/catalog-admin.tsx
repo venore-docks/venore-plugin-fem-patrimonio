@@ -33,7 +33,7 @@ function useSave() {
 const LIST_CLASS = "divide-y overflow-hidden rounded-lg border bg-card";
 const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 
-function CategoryRow({ sector, lamp, category }: { sector: string; lamp: boolean; category: CategoryOption }) {
+function CategoryRow({ sector, lamp, labels, category }: { sector: string; lamp: boolean; labels: boolean; category: CategoryOption }) {
   const [editing, setEditing] = useState(false);
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const { busy, save } = useSave();
@@ -47,13 +47,23 @@ function CategoryRow({ sector, lamp, category }: { sector: string; lamp: boolean
           onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
-            save(() => saveCategoryAction({ sector, id: category.id, name: text(form, "name"), tracksLampHours: lamp ? form.get("tracksLampHours") === "on" : undefined }), "Categoria salva.", () => setEditing(false));
+            save(
+              () => saveCategoryAction({ sector, id: category.id, name: text(form, "name"), labelPrefix: labels ? text(form, "labelPrefix") : undefined, tracksLampHours: lamp ? form.get("tracksLampHours") === "on" : undefined }),
+              "Categoria salva.",
+              () => setEditing(false),
+            );
           }}
         >
           <label className="min-w-40 flex-1 space-y-1.5 text-sm">
             <span className="block font-medium text-foreground">Nome</span>
             <Input name="name" defaultValue={category.name} maxLength={60} required />
           </label>
+          {labels && (
+            <label className="w-32 space-y-1.5 text-sm">
+              <span className="block font-medium text-foreground">Prefixo da etiqueta</span>
+              <Input name="labelPrefix" defaultValue={category.labelPrefix ?? ""} maxLength={3} placeholder="3 letras" autoCapitalize="characters" className="font-mono uppercase" />
+            </label>
+          )}
           {lamp && (
             <label className="flex h-10 items-center gap-2 text-sm text-foreground">
               <input type="checkbox" name="tracksLampHours" defaultChecked={category.tracksLampHours} className="size-4" />
@@ -77,6 +87,7 @@ function CategoryRow({ sector, lamp, category }: { sector: string; lamp: boolean
         <span className="block truncate text-sm font-medium text-foreground">{category.name}</span>
         <span className="block truncate text-xs text-muted-foreground">
           {[
+            labels ? (category.labelPrefix ? `Etiquetas ${category.labelPrefix}` : "Sem prefixo de etiqueta") : null,
             category.tracksLampHours ? "Controla horas de lâmpada" : null,
             fieldCount ? `${fieldCount} ${fieldCount === 1 ? "campo extra" : "campos extras"}: ${category.customFields.map((field) => field.label).join(", ")}` : "Sem campos extras",
             category.active ? null : "Desativada",
@@ -105,7 +116,7 @@ function CategoryRow({ sector, lamp, category }: { sector: string; lamp: boolean
   );
 }
 
-export function CategoriesAdmin({ sector, lamp, categories }: { sector: string; lamp: boolean; categories: CategoryOption[] }) {
+export function CategoriesAdmin({ sector, lamp, labels, categories }: { sector: string; lamp: boolean; labels: boolean; categories: CategoryOption[] }) {
   const { busy, save } = useSave();
   return (
     <section className="space-y-3" aria-labelledby="patrimonio-admin-categories">
@@ -113,7 +124,11 @@ export function CategoriesAdmin({ sector, lamp, categories }: { sector: string; 
         <h2 id="patrimonio-admin-categories" className="text-lg font-semibold tracking-tight text-foreground">
           Categorias
         </h2>
-        <p className="text-sm text-muted-foreground">{lamp ? "Os tipos de equipamento deste setor. A categoria que controla horas de lâmpada ganha esses campos na ficha e na intervenção." : "Os tipos de equipamento deste setor."}</p>
+        <p className="text-sm text-muted-foreground">
+          Os tipos de equipamento deste setor.
+          {labels ? " O prefixo são as 3 letras que começam o código das etiquetas da categoria (com PRJ, saem PRJ AAA, PRJ AAC…): único na instituição e fixo depois do primeiro lote." : ""}
+          {lamp ? " A categoria que controla horas de lâmpada ganha esses campos na ficha e na intervenção." : ""}
+        </p>
       </div>
       <form
         className="flex flex-wrap items-end gap-3"
@@ -121,13 +136,19 @@ export function CategoriesAdmin({ sector, lamp, categories }: { sector: string; 
           event.preventDefault();
           const element = event.currentTarget;
           const form = new FormData(element);
-          save(() => saveCategoryAction({ sector, name: text(form, "name"), tracksLampHours: form.get("tracksLampHours") === "on" }), "Categoria criada.", () => element.reset());
+          save(() => saveCategoryAction({ sector, name: text(form, "name"), labelPrefix: labels ? text(form, "labelPrefix") : undefined, tracksLampHours: form.get("tracksLampHours") === "on" }), "Categoria criada.", () => element.reset());
         }}
       >
         <label className="min-w-40 flex-1 space-y-1.5 text-sm">
           <span className="block font-medium text-foreground">Nova categoria</span>
           <Input name="name" placeholder="Ex.: Projetor" maxLength={60} required />
         </label>
+        {labels && (
+          <label className="w-32 space-y-1.5 text-sm">
+            <span className="block font-medium text-foreground">Prefixo da etiqueta</span>
+            <Input name="labelPrefix" maxLength={3} placeholder="3 letras" autoCapitalize="characters" className="font-mono uppercase" />
+          </label>
+        )}
         {lamp && (
           <label className="flex h-10 items-center gap-2 text-sm text-foreground">
             <input type="checkbox" name="tracksLampHours" className="size-4" />
@@ -141,7 +162,7 @@ export function CategoriesAdmin({ sector, lamp, categories }: { sector: string; 
       {categories.length > 0 ? (
         <ul className={LIST_CLASS}>
           {categories.map((category) => (
-            <CategoryRow key={category.id} sector={sector} lamp={lamp} category={category} />
+            <CategoryRow key={category.id} sector={sector} lamp={lamp} labels={labels} category={category} />
           ))}
         </ul>
       ) : (

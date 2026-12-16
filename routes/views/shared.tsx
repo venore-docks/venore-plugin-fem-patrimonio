@@ -39,7 +39,7 @@ export function AssetRow({ sector, asset, badges }: { sector: string; asset: Ass
         <span className="min-w-0 flex-1 space-y-1">
           <span className="block truncate text-sm font-medium text-foreground">{asset.name}</span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            <AssetCodes labelCode={asset.labelCode} assetNumber={asset.assetNumber} settings={badges} />
+            <AssetCodes labelCode={asset.labelCode} assetNumber={asset.assetNumber} settings={badges} size="sm" />
             <span className="min-w-0 truncate">{asset.locationName}</span>
           </span>
           {asset.warnings.map((warning) => (

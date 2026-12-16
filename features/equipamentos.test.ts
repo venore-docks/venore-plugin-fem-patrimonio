@@ -8,6 +8,7 @@ import { editAsset } from "./edit-asset/service";
 import { generateLabels } from "./generate-labels/service";
 import { getAsset } from "./get-asset/service";
 import { linkLabel } from "./link-label/service";
+import { saveCategory } from "./manage-catalog/service";
 import { listAssets } from "./list-assets/service";
 import { moveAsset } from "./move-asset/service";
 import { registerAsset } from "./register-asset/service";
@@ -45,6 +46,20 @@ vi.mock("../shared/stores/team-store", () => ({
 }));
 vi.mock("../shared/stores/label-store", () => ({
   findLabel: (code: string) => world().findLabel(code),
+  categoryHasBatches: (categoryId: string) => world().categoryHasBatches(categoryId),
+}));
+vi.mock("../shared/stores/place-store", () => ({
+  listLocationPlaces: () => world().listLocationPlaces(),
+}));
+vi.mock("../shared/stores/supplier-store", () => ({
+  listSuppliers: () => world().listSuppliers(),
+}));
+vi.mock("../shared/stores/catalog-store", () => ({
+  listCategories: (sectorId: string) => world().listCategories(sectorId),
+  findCategory: (id: string) => world().findCategory(id),
+  findCategoryByPrefix: (prefix: string) => world().findCategoryByPrefix(prefix),
+  insertCategory: (values: Parameters<World["insertCategory"]>[0]) => world().insertCategory(values),
+  updateCategory: (id: string, values: Parameters<World["updateCategory"]>[1]) => world().updateCategory(id, values),
 }));
 
 // Quem é quem: a TI tem um agente com tudo liberado menos valores (technician), a administradora do setor (manager) e
@@ -127,12 +142,12 @@ describe("etiqueta lida no equipamento", () => {
     world().addLabel("EVCDP3");
     await registerProjector({ labelCode: "EVCDP3" });
     const second = await registerAsset(technician, projectorForm({ assetNumber: "PAT-0703", labelCode: "EVCDP3" }));
-    expect(failureOf(second)).toEqual({ code: "LABEL", message: "A etiqueta EVCDP3 já está em uso." });
+    expect(failureOf(second)).toEqual({ code: "LABEL", message: "A etiqueta EVC DP3 já está em uso." });
     expect(world().assets).toHaveLength(1);
   });
 
   it("etiqueta que não existe não cadastra nada", async () => {
-    expect(failureOf(await registerAsset(technician, projectorForm({ labelCode: "AAAAAA" })))).toEqual({ code: "LABEL", message: "A etiqueta AAAAAA não existe." });
+    expect(failureOf(await registerAsset(technician, projectorForm({ labelCode: "AAAAAA" })))).toEqual({ code: "LABEL", message: "A etiqueta AAA AAA não existe." });
     expect(world().assets).toHaveLength(0);
   });
 
@@ -156,7 +171,7 @@ describe("etiqueta lida no equipamento", () => {
     const assetId = await registerProjector({ labelCode: "EVCDP3" });
     const fields = { assetNumber: "PAT-0702", categoryId: projetor.id, brand: "Epson", model: "PowerLite X49", lampHours: "100", lampLifeHours: "3500" };
 
-    expect(failureOf(await editAsset(technician, { assetId, fields, labelCode: "QQQQQQ" }))).toEqual({ code: "LABEL", message: "A etiqueta QQQQQQ não existe." });
+    expect(failureOf(await editAsset(technician, { assetId, fields, labelCode: "QQQQQQ" }))).toEqual({ code: "LABEL", message: "A etiqueta QQQ QQQ não existe." });
     expect(failureOf(await editAsset(technician, { assetId, fields, labelCode: "EVCDP3" })).code).toBe("NOTHING_CHANGED");
 
     unwrap(await editAsset(technician, { assetId, fields: { ...fields, assetNumber: "004 512" }, labelCode: "fgh-jkm" }));
@@ -364,32 +379,58 @@ describe("local e situação", () => {
 });
 
 describe("lote de etiquetas", () => {
-  const sequence = (values: number[]) => {
-    let index = 0;
-    return () => values[index++ % values.length];
-  };
-
-  it("gera códigos novos, diferentes entre si, todos livres", async () => {
-    let seed = 7;
-    const random = (max: number) => (seed = (seed * 31 + 11) % 9973) % max;
-    const batch = unwrap(await generateLabels(technician, "24", random));
-    expect(batch.batchId).toBe(1);
-    expect(new Set(batch.codes).size).toBe(24);
-    expect(batch.codes.every((code) => /^[ACDEFGHJKMNPQRTUVWXY3479]{6}$/.test(code))).toBe(true);
-    expect(world().labels.filter((label) => label.batchId === 1 && label.targetType === null)).toHaveLength(24);
+  it("sai em sequência com o prefixo da categoria; o lote seguinte continua de onde parou", async () => {
+    const projectors = world().addCategory("Projetor multimídia", { labelPrefix: "PRJ" });
+    const first = unwrap(await generateLabels(technician, { categoryId: projectors.id, quantity: "3" }));
+    expect(first).toEqual({ batchId: 1, codes: ["PRJAAA", "PRJAAC", "PRJAAD"] });
+    expect(unwrap(await generateLabels(technician, { categoryId: projectors.id, quantity: 2 })).codes).toEqual(["PRJAAE", "PRJAAF"]);
+    expect(world().labels.filter((label) => label.targetType === null)).toHaveLength(5);
   });
 
-  it("sorteia de novo quando o código já existe", async () => {
-    world().addLabel("AAAAAA");
-    // Primeiro sorteio dá AAAAAA (já existe); o segundo dá CCCCCC.
-    const random = sequence([0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
-    expect(unwrap(await generateLabels(technician, 1, random)).codes).toEqual(["CCCCCC"]);
+  it("categoria sem prefixo, de outro setor ou desativada não gera etiqueta", async () => {
+    expect(failureOf(await generateLabels(technician, { categoryId: notebook.id, quantity: 1 }))).toEqual({ code: "NO_PREFIX", message: "A categoria Notebook ainda não tem prefixo de etiqueta. O administrador do setor define em Gestão." });
+    const off = world().addCategory("Scanner", { labelPrefix: "SCN", active: false });
+    for (const categoryId of [off.id, "nao-existe", ""]) expect(failureOf(await generateLabels(technician, { categoryId, quantity: 1 })).message).toBe("Escolha a categoria das etiquetas.");
+    expect(world().labels).toHaveLength(0);
   });
 
   it("recusa quantidade fora da faixa", async () => {
+    const projectors = world().addCategory("Projetor multimídia", { labelPrefix: "PRJ" });
     for (const quantity of ["", "0", "61", "dez", "2.5"]) {
-      expect(failureOf(await generateLabels(technician, quantity, () => 0)).message).toBe("Entre 1 e 60 etiquetas por lote.");
+      expect(failureOf(await generateLabels(technician, { categoryId: projectors.id, quantity })).message).toBe("Entre 1 e 60 etiquetas por lote.");
     }
     expect(world().labels).toHaveLength(0);
+  });
+
+  it("a etiqueta de uma categoria só cadastra equipamento dela, e a categoria não muda sem trocar a etiqueta", async () => {
+    world().updateCategory(projetor.id, { labelPrefix: "PRJ" });
+    world().updateCategory(notebook.id, { labelPrefix: "NTB" });
+    const [prj] = unwrap(await generateLabels(technician, { categoryId: projetor.id, quantity: 1 })).codes;
+    const [ntb] = unwrap(await generateLabels(technician, { categoryId: notebook.id, quantity: 1 })).codes;
+
+    expect(failureOf(await registerAsset(technician, projectorForm({ labelCode: ntb })))).toEqual({ code: "LABEL", message: "A etiqueta NTB AAA é da categoria Notebook: escolha essa categoria ou use outra etiqueta." });
+    const assetId = await registerProjector({ labelCode: prj });
+
+    const edit = { ...projectorForm(), categoryId: notebook.id, lampHours: undefined, lampLifeHours: undefined };
+    expect(failureOf(await editAsset(manager, { assetId, fields: edit, labelCode: prj }))).toEqual({ code: "LABEL", message: "A etiqueta PRJ AAA é da categoria Projetor. Para mudar a categoria, troque também a etiqueta." });
+    unwrap(await editAsset(manager, { assetId, fields: edit, labelCode: ntb }));
+    expect(world().asset(assetId)).toMatchObject({ categoryId: notebook.id, labelCode: ntb });
+    expect(world().labels.find((label) => label.code === prj)?.targetType).toBeNull();
+  });
+
+  it("prefixo: 3 letras, único na instituição e fixo depois do primeiro lote", async () => {
+    expect(failureOf(await saveCategory(manager, { id: projetor.id, name: "Projetor", labelPrefix: "pr" })).message).toBe("O prefixo da etiqueta tem 3 letras (ex.: o começo do nome da categoria).");
+    unwrap(await saveCategory(manager, { id: projetor.id, name: "Projetor", labelPrefix: "prj" }));
+    expect((await world().findCategory(projetor.id))?.labelPrefix).toBe("PRJ");
+    expect(failureOf(await saveCategory(manager, { id: notebook.id, name: "Notebook", labelPrefix: "PRJ" }))).toEqual({ code: "DUPLICATE", message: "O prefixo PRJ já é de outra categoria. Escolha outras letras." });
+
+    // Antes do primeiro lote, dá para corrigir; depois, não.
+    unwrap(await saveCategory(manager, { id: projetor.id, name: "Projetor", labelPrefix: "PJT" }));
+    unwrap(await generateLabels(technician, { categoryId: projetor.id, quantity: 1 }));
+    expect(failureOf(await saveCategory(manager, { id: projetor.id, name: "Projetor", labelPrefix: "PRO" }))).toEqual({ code: "PREFIX_FIXED", message: "O prefixo PJT não muda mais: esta categoria já gerou etiquetas com ele." });
+    // Salvar o resto do cadastro sem mexer no prefixo continua valendo.
+    unwrap(await saveCategory(manager, { id: projetor.id, name: "Projetores", labelPrefix: "PJT" }));
+    unwrap(await saveCategory(manager, { name: "Impressora", labelPrefix: "IMP" }));
+    expect((await world().listCategories(manager.sector.id)).map((category) => category.labelPrefix).sort()).toEqual([null, "IMP", "PJT"].sort());
   });
 });

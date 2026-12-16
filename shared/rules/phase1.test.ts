@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { qrImage } from "../label-image";
-import { LABEL_TEMPLATES, MIN_QR_SYMBOL_MM, QR_QUIET_MODULES, findTemplate, labelLayout, labelsPerPage, paginate } from "./label-layout";
+import { LABEL_TEMPLATES, MIN_QR_SYMBOL_MM, QR_QUIET_MODULES, TEXT_LINE_RATIO, findTemplate, labelLayout, labelsPerPage, paginate } from "./label-layout";
 import { normalizeLegacyTag } from "./labels";
 import { mergeMoveData, mergeProblem, mergeReversalData } from "./merges";
 import { cleanPlaceName, locationScope, placeKey, placeLabel, similarPlaces } from "./places";
@@ -91,7 +91,10 @@ describe("leitura do QR", () => {
     expect(readQrPayload("WIFI:S:rede;T:WPA;P:senha;;")).toMatchObject({ kind: "invalid" });
     expect(readQrPayload("CNUNJ")).toMatchObject({ kind: "invalid" });
     expect(readQrPayload("CNU-NJ0")).toMatchObject({ kind: "invalid" });
-    expect(readQrPayload("SOB-ILZ")).toEqual({ kind: "invalid", message: "O código lido tem caracteres que as etiquetas não usam (S, O, B, I, L, Z)." });
+    // O prefixo (as 3 primeiras) aceita qualquer letra; a sequência, só o alfabeto das etiquetas.
+    expect(readQrPayload("SOB-ILZ")).toEqual({ kind: "invalid", message: "O código lido tem caracteres que as etiquetas não usam (I, L, Z)." });
+    expect(readQrPayload("5OB-AAA")).toEqual({ kind: "invalid", message: "O código lido tem caracteres que as etiquetas não usam (5)." });
+    expect(readQrPayload("imp-aac")).toEqual({ kind: "label", code: "IMPAAC" });
     expect(readQrPayload(null)).toMatchObject({ kind: "invalid" });
   });
 
@@ -138,6 +141,21 @@ describe("etiqueta impressa", () => {
     expect(labelsPerPage(a4)).toBe(24);
     expect(paginate(Array.from({ length: 30 }, (_, index) => index), a4).map((page) => page.length)).toEqual([24, 6]);
     expect(findTemplate("nao-existe").key).toBe("rolo-50x30");
+  });
+
+  it("com as linhas de texto, a logo cede espaço e a coluna cabe na altura da etiqueta", () => {
+    for (const key of ["a4-70x37", "rolo-50x30"]) {
+      const template = findTemplate(key);
+      const inner = template.label.height - template.padding * 2;
+      const plain = labelLayout(template, 25);
+      const layout = labelLayout(template, 25, 3);
+      expect(layout.logoMaxHeight).toBeLessThan(plain.logoMaxHeight);
+      expect(layout.logoMaxHeight).toBeGreaterThan(2);
+      // logo + código + fio + 3 linhas, com um espaço entre cada bloco.
+      const column = layout.logoMaxHeight + layout.codeFontSize * TEXT_LINE_RATIO + layout.ruleHeight + 3 * layout.lineFontSize * TEXT_LINE_RATIO + 5 * layout.gap;
+      expect(column).toBeLessThanOrEqual(inner + 0.01);
+      expect(layout.qrSide).toBe(plain.qrSide);
+    }
   });
 
   it("avisa quando o modelo deixa o QR pequeno demais", () => {

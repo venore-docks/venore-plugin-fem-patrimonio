@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.7.0
+
+- **Etiqueta com prefixo da categoria, em sequência**: o código deixa de ser sorteado. Cada categoria ganha um
+  **prefixo de 3 letras**, definido pelo administrador do setor em Gestão › Categorias (nada vem pronto no código:
+  "PRJ" é só um exemplo). O lote é gerado para uma categoria e sai em ordem (`PRJ AAA`, `PRJ AAC`, `PRJ AAD`…),
+  continuando de onde o lote anterior parou. O prefixo é único na instituição e não muda depois do primeiro lote
+  (as etiquetas já estão impressas). Categoria sem prefixo não gera etiqueta.
+- **A etiqueta diz o que o item é**: etiqueta de um lote de categoria só se liga a equipamento dessa categoria; ao
+  ler a etiqueta para cadastrar, a categoria já vem escolhida; para mudar a categoria de um equipamento é preciso
+  trocar também a etiqueta. As etiquetas antigas (sorteadas) continuam valendo, para qualquer categoria do setor.
+- **Etiqueta impressa no desenho novo**: QR à esquerda; à direita, a logo, o código, um fio, o setor e o número de
+  patrimônio (`Pat. 004 512`) quando a etiqueta já é de um equipamento. Texto comprido é apertado para caber, não
+  cortado.
+- **Imprimir a etiqueta de um equipamento** pela ficha (link "Imprimir" ao lado do selo da etiqueta): mesmo código e
+  QR, texto com os dados de agora. A folha tem o campo "Etiquetas já usadas da folha", para aproveitar folha A4
+  começada.
+- **Logo na etiqueta é decisão da instituição**: `/admin/patrimonio` › "Etiqueta impressa" liga ou desliga a logo
+  da marca do portal. Na folha, quem imprime escolhe só o modelo, logo em preto, uma linha extra e as etiquetas já
+  usadas.
+- Código da etiqueta mostrado em dois grupos (`PRJ AAC`, `EVC DP3`); selos menores nas listas.
+- Migration `0007_etiquetas_por_categoria`: `asset_categories.label_prefix`, `label_batches.category_id` e
+  `display_settings.label_logo` (aditiva).
+
 ## v0.6.0
 
 - **Número de patrimônio no formato da instituição**: 6 dígitos, mostrados como `000 000`. O que se digita com

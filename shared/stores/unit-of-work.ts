@@ -76,10 +76,12 @@ export type Unit = {
   assignLabel(code: string, target: { type: "asset"; id: string }): Promise<void>;
   /** Solta a etiqueta do alvo: volta a ficar livre (a correção que troca a etiqueta de um equipamento). */
   releaseLabel(code: string): Promise<void>;
-  /** Dos códigos dados, os que já existem. */
-  takenLabelCodes(codes: string[]): Promise<string[]>;
-  /** Cria o lote do setor com as etiquetas e devolve o número dele. */
-  insertLabelBatch(sectorId: string, actor: Person, codes: string[]): Promise<number>;
+  /** Lê a categoria e trava a linha: dois lotes da mesma categoria não tiram a mesma faixa de códigos. */
+  lockCategory(categoryId: string): Promise<CategoryRow | null>;
+  /** Todos os códigos que começam pelo prefixo (em qualquer setor: o código é único no portal). */
+  labelCodesWithPrefix(prefix: string): Promise<string[]>;
+  /** Cria o lote da categoria com as etiquetas e devolve o número dele. */
+  insertLabelBatch(sectorId: string, categoryId: string, actor: Person, codes: string[]): Promise<number>;
   /** Lê o item de estoque e trava a linha até o fim da transação. */
   lockStockItem(itemId: string): Promise<StockItemRow | null>;
   stockNameTaken(sectorId: string, name: string, exceptItemId: string | null): Promise<boolean>;
@@ -164,8 +166,13 @@ function unitFor(tx: Transaction): Unit {
     async lockLabel(code) {
       const [row] = await tx.select().from(labels).where(eq(labels.code, code)).limit(1).for("update");
       if (!row) return null;
-      const [batch] = await tx.select({ sectorId: labelBatches.sectorId }).from(labelBatches).where(eq(labelBatches.id, row.batchId)).limit(1);
-      return batch ? { ...row, sectorId: batch.sectorId } : null;
+      const [batch] = await tx
+        .select({ sectorId: labelBatches.sectorId, categoryId: labelBatches.categoryId, categoryName: assetCategories.name })
+        .from(labelBatches)
+        .leftJoin(assetCategories, eq(assetCategories.id, labelBatches.categoryId))
+        .where(eq(labelBatches.id, row.batchId))
+        .limit(1);
+      return batch ? { ...row, sectorId: batch.sectorId, categoryId: batch.categoryId, categoryName: batch.categoryName } : null;
     },
     async findEvent(eventId) {
       const [row] = await tx.select().from(assetEvents).where(eq(assetEvents.id, eventId)).limit(1);
@@ -232,13 +239,16 @@ function unitFor(tx: Transaction): Unit {
     async releaseLabel(code) {
       await tx.update(labels).set({ targetType: null, targetId: null, assignedAt: null }).where(eq(labels.code, code));
     },
-    async takenLabelCodes(codes) {
-      if (codes.length === 0) return [];
-      const rows = await tx.select({ code: labels.code }).from(labels).where(inArray(labels.code, codes));
+    async lockCategory(categoryId) {
+      const [row] = await tx.select().from(assetCategories).where(eq(assetCategories.id, categoryId)).limit(1).for("update");
+      return row ?? null;
+    },
+    async labelCodesWithPrefix(prefix) {
+      const rows = await tx.select({ code: labels.code }).from(labels).where(sql`left(${labels.code}, ${prefix.length}) = ${prefix}`);
       return rows.map((row) => row.code);
     },
-    async insertLabelBatch(sectorId, actor, codes) {
-      const [batch] = await tx.insert(labelBatches).values({ sectorId, quantity: codes.length, createdByEmail: actor.email, createdByName: actor.name }).returning({ id: labelBatches.id });
+    async insertLabelBatch(sectorId, categoryId, actor, codes) {
+      const [batch] = await tx.insert(labelBatches).values({ sectorId, categoryId, quantity: codes.length, createdByEmail: actor.email, createdByName: actor.name }).returning({ id: labelBatches.id });
       await tx.insert(labels).values(codes.map((code) => ({ code, batchId: batch.id })));
       return batch.id;
     },

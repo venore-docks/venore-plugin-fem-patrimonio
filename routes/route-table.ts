@@ -9,6 +9,7 @@ import {
   ImportAssetsPage,
   InterventionPage,
   LabelBatchPage,
+  AssetLabelPrintPage,
   LabelPrintPage,
   LabelsPage,
   ManagePage,
@@ -62,5 +63,8 @@ export const patrimonioRouteTable: PluginRouteTable = {
     { pattern: "patrimonio/:setor/relatorios", Component: asPluginPage(ReportPage) },
     { pattern: "patrimonio/:setor/gestao", Component: asPluginPage(ManagePage) },
   ],
-  standalone: [{ pattern: "patrimonio/etiquetas/:lote", Component: asPluginPage(LabelPrintPage) }],
+  standalone: [
+    { pattern: "patrimonio/etiquetas/:lote", Component: asPluginPage(LabelPrintPage) },
+    { pattern: "patrimonio/etiqueta/:assetId", Component: asPluginPage(AssetLabelPrintPage) },
+  ],
 };

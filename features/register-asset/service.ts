@@ -48,7 +48,7 @@ export async function registerAsset(access: SectorAccess, input: RegisterAssetIn
     if (await unit.assetNumberTaken(fields.data.assetNumber, null)) return failure("DUPLICATE", `O patrimônio ${fields.data.assetNumber} já está cadastrado.`);
     if (fields.data.legacyTag && (await unit.legacyTagTaken(fields.data.legacyTag, null))) return failure("DUPLICATE", legacyTagTaken(fields.data.legacyTag));
     if (labelCode) {
-      const problem = labelProblem(await unit.lockLabel(labelCode), labelCode, sectorId);
+      const problem = labelProblem(await unit.lockLabel(labelCode), labelCode, sectorId, fields.data.categoryId);
       if (problem) return failure("LABEL", problem);
     }
 

@@ -35,6 +35,10 @@ vi.mock("../shared/stores/catalog-store", () => ({
   listCategories: (sectorId: string) => world().listCategories(sectorId),
   findCategory: (id: string) => world().findCategory(id),
   updateCategory: (id: string, values: Parameters<World["updateCategory"]>[1]) => world().updateCategory(id, values),
+  findCategoryByPrefix: (prefix: string) => world().findCategoryByPrefix(prefix),
+}));
+vi.mock("../shared/stores/label-store", () => ({
+  categoryHasBatches: (categoryId: string) => world().categoryHasBatches(categoryId),
 }));
 vi.mock("../shared/stores/place-store", () => ({
   listLocationPlaces: () => world().listLocationPlaces(),

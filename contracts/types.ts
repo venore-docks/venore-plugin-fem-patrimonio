@@ -213,7 +213,8 @@ export type PlacesData = {
   /** Quem administra os locais (cria unidades e blocos, mescla). Os demais (administradores de setor) só criam e corrigem locais. */
   canManagePlaces: boolean;
 };
-export type CategoryOption = { id: string; name: string; tracksLampHours: boolean; active: boolean; customFields: CustomFieldDef[] };
+/** `labelPrefix`: as 3 letras das etiquetas da categoria (null = ainda não gera etiquetas). */
+export type CategoryOption = { id: string; name: string; tracksLampHours: boolean; active: boolean; labelPrefix: string | null; customFields: CustomFieldDef[] };
 
 /** Equipe da instituição (lista única). */
 /** Vínculo entre equipamentos: `part_of` = faz parte de outro; `related` = usados juntos. */
@@ -354,9 +355,11 @@ export type HomeData = {
   stock: { total: number; low: StockItemSummary[]; lowCount: number } | null;
 };
 
-export type LabelBatchSummary = { id: number; createdAt: string; createdByName: string; total: number; free: number };
-export type LabelView = { code: string; targetLabel: string | null };
-export type LabelBatchDetail = { id: number; sectorId: string; createdAt: string; createdByName: string; labels: LabelView[] };
+/** `categoryName`: null nos lotes de antes da 0.7 (códigos sorteados). `range`: "PRJ AAA a PRJ AAZ". */
+export type LabelBatchSummary = { id: number; createdAt: string; createdByName: string; total: number; free: number; categoryName: string | null; range: string | null };
+/** `assetNumber`: o patrimônio (já formatado) do equipamento que usa a etiqueta, para a folha imprimir. */
+export type LabelView = { code: string; targetLabel: string | null; assetNumber: string | null };
+export type LabelBatchDetail = { id: number; sectorId: string; categoryName: string | null; createdAt: string; createdByName: string; labels: LabelView[] };
 
 /** Para onde uma etiqueta lida leva. Os endereços usam o `sectorSlug`. */
 export type LabelResolution =

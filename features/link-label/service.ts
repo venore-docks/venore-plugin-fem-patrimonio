@@ -19,7 +19,7 @@ export async function linkLabel(access: SectorAccess, input: { assetId: string; 
     const outside = outsideSector(access, asset, ASSET_NOT_FOUND);
     if (outside || !asset) return outside ?? failure("NOT_FOUND", ASSET_NOT_FOUND);
     if (asset.labelCode) return failure("LABEL", "Este equipamento já tem etiqueta. A etiqueta não se troca.");
-    const problem = labelProblem(await unit.lockLabel(code), code, asset.sectorId);
+    const problem = labelProblem(await unit.lockLabel(code), code, asset.sectorId, asset.categoryId);
     if (problem) return failure("LABEL", problem);
 
     await applyPlan(unit, asset.id, { patch: { labelCode: code }, event: { type: "edited", laborCents: null, data: { kind: "edited", changes: [{ field: "labelCode", from: null, to: code }] } } }, access.viewer);

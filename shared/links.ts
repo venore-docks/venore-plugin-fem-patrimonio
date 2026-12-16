@@ -27,6 +27,8 @@ export const labelsHref = (sector: string) => `${sectorHref(sector)}/etiquetas`;
 export const batchHref = (sector: string, batchId: number) => `${labelsHref(sector)}/${batchId}`;
 /** Folha de impressão: fora da casca do portal (/ext), para o papel sair só com as etiquetas. O lote diz o setor. */
 export const batchPrintHref = (batchId: number) => `/ext/patrimonio/etiquetas/${batchId}`;
+/** Folha com a etiqueta de um equipamento só (reimpressão), também fora da casca do portal. */
+export const assetLabelPrintHref = (assetId: string) => `/ext/patrimonio/etiqueta/${enc(assetId)}`;
 export const reportHref = (sector: string) => `${sectorHref(sector)}/relatorios`;
 export const manageHref = (sector: string) => `${sectorHref(sector)}/gestao`;
 /** Locais da instituição (uma lista para todos os setores). "locais" não pode ser endereço de setor. */

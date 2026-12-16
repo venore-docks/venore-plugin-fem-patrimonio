@@ -48,15 +48,15 @@ escolhidos de listas). Nomes são comparados sem acento, zeros à esquerda e abr
 lugar. As **equipes** também são uma lista só (`/patrimonio/equipes`): respondem junto por equipamentos de qualquer
 setor. As **categorias** são de cada setor, cada uma com os campos extras que o cadastro dela pede. Quem lê uma etiqueta de um setor em que não atua fica sabendo só o nome do setor.
 
-Cada equipamento tem dois códigos, mostrados em selos: a **etiqueta** QR (6 letras juntas, `EVCDP3`), que é o que o
-atendimento usa, e o **número de patrimônio** (6 dígitos, `004 512`). Os dois se corrigem em **Editar**, no topo da
+Cada equipamento tem dois códigos, mostrados em selos: a **etiqueta** QR (`PRJ AAC`: o prefixo de 3 letras que o administrador do setor deu à categoria e a
+sequência), que é o que o atendimento usa, e o **número de patrimônio** (6 dígitos, `004 512`). Os dois se corrigem em **Editar**, no topo da
 ficha; a troca de etiqueta solta a antiga (volta a ficar livre) e fica no histórico.
 
 ## Endereços
 
 | Endereço | Tela |
 |---|---|
-| `/admin/patrimonio` | setores, recursos, administradores, administradores de locais e as cores dos selos (etiqueta e patrimônio) |
+| `/admin/patrimonio` | setores, recursos, administradores, administradores de locais, as cores dos selos (etiqueta e patrimônio) e a logo na etiqueta impressa |
 | `/patrimonio/locais` | locais da instituição, unidades, blocos e mesclas |
 | `/patrimonio/equipes` | equipes da instituição e as pessoas de cada uma |
 | `/patrimonio/fornecedores` | fornecedores e assistências da instituição |
@@ -72,6 +72,7 @@ ficha; a troca de etiqueta solta a antiga (volta a ficar livre) e fica no histó
 | `/patrimonio/:setor/gestao` | agentes e categorias, só o administrador |
 | `/q/:codigo` | o que a etiqueta lida abre (ficha, cadastro ou aviso) |
 | `/ext/patrimonio/etiquetas/:lote` | folha de impressão em milímetros, com modelos e a logo do portal (sem a casca do portal) |
+| `/ext/patrimonio/etiqueta/:assetId` | a etiqueta de um equipamento só, para reimprimir |
 
 Item no menu do portal: criar no editor de menus do CMS um item do tipo rota, `/patrimonio`, exigindo a permissão
 `patrimonio.menu`, e dar essa permissão (num papel em `/admin/rbac`) a quem atua em algum setor.

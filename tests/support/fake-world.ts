@@ -32,7 +32,7 @@ type State = {
   assets: AssetRow[];
   events: EventRow[];
   labels: LabelRow[];
-  batches: { id: number; sectorId: string }[];
+  batches: { id: number; sectorId: string; categoryId: string | null }[];
   locations: LocationRow[];
   units: UnitRow[];
   areas: AreaRow[];
@@ -81,7 +81,11 @@ export function createWorld() {
   let clock = Date.parse("2026-12-01T12:00:00Z");
   const tick = () => new Date((clock += 60_000));
   const nextId = (prefix: string) => `${prefix}-${(state.sequence += 1)}`;
-  const sectorOfLabel = (label: LabelRow): SectorLabel => ({ ...label, sectorId: state.batches.find((batch) => batch.id === label.batchId)?.sectorId ?? "?" });
+  const sectorOfLabel = (label: LabelRow): SectorLabel => {
+    const batch = state.batches.find((item) => item.id === label.batchId);
+    const category = state.categories.find((item) => item.id === batch?.categoryId);
+    return { ...label, sectorId: batch?.sectorId ?? "?", categoryId: batch?.categoryId ?? null, categoryName: category?.name ?? null };
+  };
   const place = (location: LocationRow): LocationPlace => {
     const unitName = state.units.find((item) => item.id === location.unitId)?.name ?? null;
     const areaName = state.areas.find((item) => item.id === location.areaId)?.name ?? null;
@@ -91,9 +95,9 @@ export function createWorld() {
     const location = state.locations.find((item) => item.id === locationId);
     return location ? place(location).label : null;
   };
-  const newBatch = (sectorId: string) => {
+  const newBatch = (sectorId: string, categoryId: string | null = null) => {
     const id = state.batches.length + 1;
-    state.batches.push({ id, sectorId });
+    state.batches.push({ id, sectorId, categoryId });
     return id;
   };
 
@@ -361,11 +365,14 @@ export function createWorld() {
     async releaseLabel(code) {
       state.labels = state.labels.map((label) => (label.code === code ? { ...label, targetType: null, targetId: null, assignedAt: null } : label));
     },
-    async takenLabelCodes(codes) {
-      return codes.filter((code) => state.labels.some((label) => label.code === code));
+    async lockCategory(categoryId) {
+      return state.categories.find((category) => category.id === categoryId) ?? null;
     },
-    async insertLabelBatch(sectorId, _actor, codes) {
-      const batchId = newBatch(sectorId);
+    async labelCodesWithPrefix(prefix) {
+      return state.labels.map((label) => label.code).filter((code) => code.startsWith(prefix));
+    },
+    async insertLabelBatch(sectorId, categoryId, _actor, codes) {
+      const batchId = newBatch(sectorId, categoryId);
       for (const code of codes) state.labels.push({ code, batchId, targetType: null, targetId: null, assignedAt: null, createdAt: tick() });
       return batchId;
     },
@@ -488,22 +495,24 @@ export function createWorld() {
       return state.merges;
     },
     /** Categoria do primeiro setor, a menos que outro seja dado. */
-    addCategory(name: string, options: { tracksLampHours?: boolean; active?: boolean; sector?: SectorRow; customFields?: CustomFieldDef[] } = {}): CategoryRow {
+    addCategory(name: string, options: { tracksLampHours?: boolean; active?: boolean; sector?: SectorRow; customFields?: CustomFieldDef[]; labelPrefix?: string } = {}): CategoryRow {
       const row: CategoryRow = {
         id: nextId("category"),
         sectorId: (options.sector ?? firstSector()).id,
         name,
         tracksLampHours: options.tracksLampHours ?? false,
         customFields: options.customFields ?? [],
+        labelPrefix: options.labelPrefix ?? null,
         active: options.active ?? true,
         createdAt: tick(),
       };
       state.categories.push(row);
       return row;
     },
-    /** Etiqueta livre num lote do primeiro setor, a menos que outro seja dado. */
-    addLabel(code: string, sector: SectorRow = firstSector()): LabelRow {
-      const batchId = state.batches.find((batch) => batch.sectorId === sector.id)?.id ?? newBatch(sector.id);
+    /** Etiqueta livre num lote do primeiro setor, a menos que outro seja dado. Com `category`, num lote dessa categoria. */
+    addLabel(code: string, sector: SectorRow = firstSector(), category: CategoryRow | null = null): LabelRow {
+      const categoryId = category?.id ?? null;
+      const batchId = state.batches.find((batch) => batch.sectorId === sector.id && batch.categoryId === categoryId)?.id ?? newBatch(sector.id, categoryId);
       const row: LabelRow = { code, batchId, targetType: null, targetId: null, assignedAt: null, createdAt: tick() };
       state.labels.push(row);
       return row;
@@ -615,6 +624,13 @@ export function createWorld() {
     listAssetKeys: async () => state.assets.map((asset) => ({ assetNumber: asset.assetNumber, legacyTag: asset.legacyTag })),
     listCategories: async (sectorId: string) => state.categories.filter((category) => category.sectorId === sectorId),
     findCategory: async (id: string) => state.categories.find((category) => category.id === id) ?? null,
+    findCategoryByPrefix: async (prefix: string) => state.categories.find((category) => category.labelPrefix === prefix) ?? null,
+    categoryHasBatches: async (categoryId: string) => state.batches.some((batch) => batch.categoryId === categoryId),
+    insertCategory: async (values: { sectorId: string; name: string; tracksLampHours: boolean; labelPrefix: string | null }) => {
+      const row: CategoryRow = { id: nextId("category"), customFields: [], active: true, createdAt: tick(), ...values };
+      state.categories.push(row);
+      return row;
+    },
     updateCategory: async (id: string, values: Partial<CategoryRow>) => {
       state.categories = state.categories.map((category) => (category.id === id ? { ...category, ...values } : category));
     },

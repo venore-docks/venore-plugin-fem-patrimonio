@@ -50,6 +50,13 @@
       "when": 1797421715680,
       "tag": "0006_cores_dos_selos",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797431395357,
+      "tag": "0007_etiquetas_por_categoria",
+      "breakpoints": true
     }
   ]
 }

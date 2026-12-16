@@ -211,10 +211,14 @@ export const assetCategories = patrimonioSchema.table(
     // Campos a mais que esta categoria pede no cadastro (definidos pelo administrador do setor). Um campo que sai da
     // lista some da tela, mas o valor já gravado continua no equipamento e no histórico.
     customFields: jsonb("custom_fields").$type<CustomFieldDef[]>().notNull().default([]),
+    // Prefixo das etiquetas desta categoria (3 letras, definidas pelo administrador do setor): "PRJ" dá PRJ AAA,
+    // PRJ AAC... Nulo = a categoria ainda não gera etiquetas. Fixo depois do primeiro lote (já está impresso).
+    labelPrefix: text("label_prefix"),
     active: boolean("active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("asset_categories_sector_name_key").on(table.sectorId, table.name)],
+  // O prefixo é único na instituição: o código da etiqueta é único no portal e diz de que categoria é.
+  (table) => [uniqueIndex("asset_categories_sector_name_key").on(table.sectorId, table.name), uniqueIndex("asset_categories_label_prefix_key").on(table.labelPrefix)],
 );
 
 // Um lote de etiquetas gerado de uma vez (uma folha de impressão).
@@ -224,6 +228,9 @@ export const labelBatches = patrimonioSchema.table("label_batches", {
   sectorId: text("sector_id")
     .notNull()
     .references(() => sectors.id),
+  // A categoria do lote (o prefixo dos códigos): a etiqueta só se liga a equipamento dessa categoria. Nulo nos lotes
+  // de antes da 0.7 (códigos sorteados, de qualquer categoria).
+  categoryId: text("category_id").references(() => assetCategories.id),
   quantity: integer("quantity").notNull(),
   createdByEmail: text("created_by_email").notNull(),
   createdByName: text("created_by_name").notNull(),
@@ -526,5 +533,7 @@ export const displaySettings = patrimonioSchema.table("display_settings", {
   id: text("id").primaryKey().default("main"),
   labelTone: text("label_tone").notNull().default("primary"),
   assetNumberTone: text("asset_number_tone").notNull().default("neutral"),
+  // A logo da marca do portal entra na etiqueta impressa.
+  labelLogo: boolean("label_logo").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

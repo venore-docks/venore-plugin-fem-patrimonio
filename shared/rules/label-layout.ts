@@ -1,8 +1,9 @@
 // Medidas da etiqueta impressa, em milímetros. Puro (a folha de impressão e os testes usam).
 //
 // Cada etiqueta tem o QR à esquerda (com a zona de silêncio de 4 módulos em volta, exigida pelos leitores) e, à
-// direita, a logo da marca do portal, o código legível e uma linha opcional. A logo nunca fica sobre o QR. A folha
-// usa `@page` e unidades físicas: imprimindo "sem ajustar à página", o papel sai na medida.
+// direita, alinhados à esquerda: a logo da marca do portal, o código legível, um fio e as linhas de texto (setor,
+// número de patrimônio...). A logo nunca fica sobre o QR. A folha usa `@page` e unidades físicas: imprimindo "sem
+// ajustar à página", o papel sai na medida.
 
 /** Módulos de margem branca em volta do QR (a norma pede 4). */
 export const QR_QUIET_MODULES = 4;
@@ -96,17 +97,26 @@ export type LabelLayout = {
   qrSide: number;
   /** Lado do desenho do QR, sem a margem branca. */
   qrSymbol: number;
-  /** Coluna à direita do QR (logo, código e linha). */
+  /** Coluna à direita do QR (logo, código e linhas). */
   textWidth: number;
   logoMaxHeight: number;
   codeFontSize: number;
   lineFontSize: number;
+  /** Espaço entre os blocos da coluna e espessura do fio sob o código. */
+  gap: number;
+  ruleHeight: number;
   /** O QR ficou menor que o mínimo recomendado. */
   qrTooSmall: boolean;
 };
 
-/** Distribui a etiqueta: QR do maior tamanho que cabe (até 60% da largura) e o resto para a logo e o código. */
-export function labelLayout(template: LabelTemplate, qrModules: number): LabelLayout {
+/** Altura da imagem de uma linha de texto, para a fonte dada (a folha desenha o texto em SVG). */
+export const TEXT_LINE_RATIO = 1.25;
+
+/**
+ * Distribui a etiqueta: QR do maior tamanho que cabe (até 60% da largura) e o resto para a logo, o código e as
+ * `lineCount` linhas de texto. A logo fica com o que sobra da altura (as linhas nunca são cortadas por ela).
+ */
+export function labelLayout(template: LabelTemplate, qrModules: number, lineCount = 0): LabelLayout {
   const { width, height } = template.label;
   const pad = template.padding;
   // A margem branca do QR já afasta o texto: entre a imagem e a coluna basta um respiro pequeno.
@@ -116,14 +126,22 @@ export function labelLayout(template: LabelTemplate, qrModules: number): LabelLa
   const textWidth = round(width - pad * 2 - qrSide - gap);
   const inner = height - pad * 2;
   // Código de 7 caracteres (com o traço) em fonte monoespaçada: cada caractere ocupa ~0,62 do tamanho da fonte.
-  const codeFontSize = round(Math.min(textWidth / (7 * 0.62), inner * 0.2, 5));
+  const codeFontSize = round(Math.min(textWidth / (7 * 0.62), inner * 0.2, 5.5));
+  const lineFontSize = round(Math.max(1.6, codeFontSize * 0.42));
+  const blockGap = 0.8;
+  const ruleHeight = 0.2;
+  const lines = Math.max(0, lineCount);
+  // Código + fio + linhas, com um espaço entre cada bloco e mais um até a logo.
+  const used = codeFontSize * TEXT_LINE_RATIO + (lines > 0 ? ruleHeight + blockGap + lines * (lineFontSize * TEXT_LINE_RATIO + blockGap) : 0) + blockGap;
   return {
     qrSide,
     qrSymbol,
     textWidth,
-    logoMaxHeight: round(inner * 0.45),
+    logoMaxHeight: round(Math.max(0, Math.min(inner * (lines > 0 ? 0.22 : 0.45), inner - used))),
     codeFontSize,
-    lineFontSize: round(Math.max(1.6, codeFontSize * 0.42)),
+    lineFontSize,
+    gap: blockGap,
+    ruleHeight,
     qrTooSmall: qrSymbol < MIN_QR_SYMBOL_MM,
   };
 }

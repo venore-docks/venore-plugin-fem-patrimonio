@@ -5,7 +5,7 @@ import { applyPlan } from "../../shared/apply-plan";
 import { ASSET_NOT_FOUND, outsideSector } from "../../shared/sector-access";
 import { failure, ok } from "../../shared/results";
 import { parseAssetFields, planEdit, type AssetFieldsInput } from "../../shared/rules/assets";
-import { labelProblem, normalizeLabelCode } from "../../shared/rules/labels";
+import { formatLabelCode, labelProblem, normalizeLabelCode } from "../../shared/rules/labels";
 import type { FindPerson } from "../../shared/people";
 import { noPersonLookup, resolveResponsible } from "../../shared/responsible";
 import { normalizeCustomDefs } from "../../shared/rules/custom-fields";
@@ -59,12 +59,21 @@ export async function editAsset(access: SectorAccess, input: EditAssetInput, fin
     }
 
     const newLabelCode = labelCode && labelCode !== asset.labelCode ? labelCode : null;
-    if (newLabelCode) {
+    const categoryChanged = fields.data.categoryId !== asset.categoryId;
+    if (newLabelCode || (categoryChanged && asset.labelCode)) {
       // Trava as etiquetas em ordem de código (a mesma ordem em qualquer correção).
       const locked = new Map<string, Awaited<ReturnType<typeof unit.lockLabel>>>();
       for (const code of [asset.labelCode, newLabelCode].filter((code): code is string => Boolean(code)).sort()) locked.set(code, await unit.lockLabel(code));
-      const problem = labelProblem(locked.get(newLabelCode) ?? null, newLabelCode, asset.sectorId);
-      if (problem) return failure("LABEL", problem);
+      if (newLabelCode) {
+        const problem = labelProblem(locked.get(newLabelCode) ?? null, newLabelCode, asset.sectorId, fields.data.categoryId);
+        if (problem) return failure("LABEL", problem);
+      } else {
+        // A categoria mudou e a etiqueta ficou: o código dela diz a categoria antiga.
+        const kept = asset.labelCode ? locked.get(asset.labelCode) : null;
+        if (kept?.categoryId && kept.categoryId !== fields.data.categoryId) {
+          return failure("LABEL", `A etiqueta ${formatLabelCode(asset.labelCode)} é da categoria ${kept.categoryName ?? "anterior"}. Para mudar a categoria, troque também a etiqueta.`);
+        }
+      }
     }
 
     const currentTeam = asset.teamId ? await unit.findTeam(asset.teamId) : null;

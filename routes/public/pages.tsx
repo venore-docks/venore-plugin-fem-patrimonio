@@ -7,7 +7,7 @@ import { Button, Input, cn } from "@venore/plugin-sdk/ui";
 import { RETIRED, type AssetDetail, type Capability, type Count } from "../../contracts/types";
 import { getAssetHandler } from "../../features/get-asset/handler";
 import { getHomeHandler } from "../../features/get-home/handler";
-import { badgeSettingsForViewer } from "../../features/manage-display/handler";
+import { badgeSettingsForViewer, labelLogoForViewer } from "../../features/manage-display/handler";
 import { getLabelBatchHandler, listLabelBatchesHandler } from "../../features/get-label-sheet/handler";
 import { getReportHandler } from "../../features/get-report/handler";
 import { getStockItemHandler } from "../../features/get-stock-item/handler";
@@ -36,6 +36,7 @@ import {
   assetHref,
   assetsHref,
   batchHref,
+  assetLabelPrintHref,
   batchPrintHref,
   editAssetHref,
   editStockItemHref,
@@ -84,7 +85,7 @@ import { FIELD_CLASS } from "../ui/fields";
 import { GenerateLabelsForm } from "../ui/generate-labels-form";
 import { InterventionForm } from "../ui/intervention-form";
 import { LinkLabelForm } from "../ui/link-label-form";
-import { LabelSheet } from "../ui/label-sheet";
+import { LabelSheet, type SheetLine } from "../ui/label-sheet";
 import { ReadLabelForm } from "../ui/read-label-form";
 import { ReverseEvent } from "../ui/reverse-event";
 import { StockItemForm } from "../ui/stock-item-form";
@@ -328,7 +329,7 @@ export async function MyAssetsPage() {
                   <span className="min-w-0 flex-1 space-y-0.5">
                     <span className="block truncate text-sm font-medium text-foreground">{asset.name}</span>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                      <AssetCodes labelCode={asset.labelCode} assetNumber={asset.assetNumber} settings={badges} />
+                      <AssetCodes labelCode={asset.labelCode} assetNumber={asset.assetNumber} settings={badges} size="sm" />
                       <span className="min-w-0 truncate">{[asset.serial ? `série ${asset.serial}` : null, asset.locationName, asset.sectorName].filter(Boolean).join(" · ")}</span>
                     </span>
                     <span className="block truncate text-xs text-muted-foreground">
@@ -451,7 +452,7 @@ export async function SectorHomePage({ params }: { params: SectorParams }) {
                   <span className="min-w-0 flex-1 space-y-0.5">
                     <span className="block truncate text-sm font-medium text-foreground">{item.title}</span>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                      <AssetCodes labelCode={item.labelCode} assetNumber={item.assetNumber} settings={badges} />
+                      <AssetCodes labelCode={item.labelCode} assetNumber={item.assetNumber} settings={badges} size="sm" />
                       <span className="min-w-0 truncate">
                         {item.assetName} · {item.actorName}
                       </span>
@@ -1051,7 +1052,20 @@ export async function AssetPage({ params }: { params: AssetParams }) {
               <Datum label="Garantia">{warrantyText(asset, todayIso())}</Datum>
               {asset.maintenance && (asset.maintenance.dueOn || asset.maintenance.supplierName || asset.maintenance.note) && <Datum label="Manutenção">{maintenanceLine(asset.maintenance)}</Datum>}
               {lamp && <Datum label="Lâmpada">{lamp}</Datum>}
-              {(labelsOn || asset.labelCode) && <Datum label="Etiqueta">{asset.labelCode ? <LabelBadge code={asset.labelCode} settings={badges} /> : "Sem etiqueta"}</Datum>}
+              {(labelsOn || asset.labelCode) && (
+                <Datum label="Etiqueta">
+                  {asset.labelCode ? (
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <LabelBadge code={asset.labelCode} settings={badges} />
+                      <a href={assetLabelPrintHref(asset.id)} target="_blank" rel="noreferrer" className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">
+                        Imprimir
+                      </a>
+                    </span>
+                  ) : (
+                    "Sem etiqueta"
+                  )}
+                </Datum>
+              )}
             </dl>
             {asset.notes && <p className="text-sm whitespace-pre-line text-muted-foreground">{asset.notes}</p>}
             <AssetMoreActions
@@ -1357,13 +1371,28 @@ export async function EditStockItemPage({ params }: { params: StockItemParams })
 
 export async function LabelsPage({ params }: { params: SectorParams }) {
   const { setor } = await params;
-  const { nav, slug } = await enterSector(setor, labelsHref, "generateLabels");
-  const result = await listLabelBatchesHandler(slug);
+  const { nav, slug, current } = await enterSector(setor, labelsHref, "generateLabels");
+  const [result, catalog] = await Promise.all([listLabelBatchesHandler(slug), getCatalogHandler(slug)]);
+  // Só gera etiqueta a categoria ativa que já tem prefixo (definido pelo administrador do setor, na Gestão).
+  const withPrefix = (catalog.success ? catalog.data.categories : []).filter((category) => category.active && category.labelPrefix).map((category) => ({ id: category.id, name: category.name, labelPrefix: category.labelPrefix as string }));
   return (
-    <Frame tab="labels" nav={nav} title="Etiquetas" subtitle="Gere um lote, imprima a folha e cole. A etiqueta nasce livre, já deste setor: quem a lê primeiro cadastra o equipamento.">
-      <div className="rounded-lg border bg-card p-4 sm:p-6">
-        <GenerateLabelsForm sector={slug} />
-      </div>
+    <Frame tab="labels" nav={nav} title="Etiquetas" subtitle="Escolha a categoria, gere um lote, imprima a folha e cole. O código começa pelo prefixo da categoria e segue em sequência. A etiqueta nasce livre: quem a lê primeiro cadastra o equipamento.">
+      {withPrefix.length > 0 ? (
+        <div className="rounded-lg border bg-card p-4 sm:p-6">
+          <GenerateLabelsForm sector={slug} categories={withPrefix} />
+        </div>
+      ) : (
+        <Notice tone="warning">
+          Nenhuma categoria tem prefixo de etiqueta ainda. O prefixo são as 3 letras que começam o código (a etiqueta de um projetor pode ser PRJ AAA).{" "}
+          {current.can("manageSector") ? (
+            <Link href={manageHref(slug)} className="underline underline-offset-2">
+              Definir na gestão do setor
+            </Link>
+          ) : (
+            "Peça a quem administra o setor."
+          )}
+        </Notice>
+      )}
       <section className="space-y-3" aria-labelledby="patrimonio-batches">
         <SectionTitle id="patrimonio-batches">Lotes</SectionTitle>
         {!result.success ? (
@@ -1376,8 +1405,12 @@ export async function LabelsPage({ params }: { params: SectorParams }) {
               <li key={batch.id}>
                 <Link href={batchHref(slug, batch.id)} className={ROW_LINK_CLASS}>
                   <span className="min-w-0 flex-1 space-y-0.5">
-                    <span className="block truncate text-sm font-medium text-foreground">Lote {batch.id}</span>
+                    <span className="block truncate text-sm font-medium text-foreground">
+                      Lote {batch.id}
+                      {batch.categoryName ? ` · ${batch.categoryName}` : ""}
+                    </span>
                     <span className="block truncate text-xs text-muted-foreground">
+                      {batch.range ? `${batch.range} · ` : ""}
                       {plural(batch.total, "etiqueta", "etiquetas")} · {batch.free === 0 ? "todas em uso" : plural(batch.free, "livre", "livres")} · {batch.createdByName}, {formatWhen(batch.createdAt)}
                     </span>
                   </span>
@@ -1412,7 +1445,7 @@ export async function LabelBatchPage({ params }: { params: Promise<{ setor: stri
     <Frame
       tab="labels"
       nav={nav}
-      title={`Lote ${batch.id}`}
+      title={batch.categoryName ? `Lote ${batch.id} · ${batch.categoryName}` : `Lote ${batch.id}`}
       subtitle={`${plural(batch.labels.length, "etiqueta", "etiquetas")} · ${plural(free, "livre", "livres")} · ${batch.createdByName}, ${formatWhen(batch.createdAt)}`}
       back={back}
       actions={
@@ -1442,13 +1475,11 @@ export async function LabelPrintPage({ params }: { params: Promise<{ lote: strin
   const result = await getLabelBatchHandler(lote);
   if (!result.success) notFound();
   const { batch, access } = result.data;
-  const [origin, brand] = await Promise.all([getSiteOrigin(), getBrandConfig("svg")]);
+  const [origin, logoUrl] = await Promise.all([getSiteOrigin(), labelLogoUrl()]);
   const labels = batch.labels.map((label) => {
     const qr = qrImage(`${origin}${labelHref(label.code)}`);
-    return { code: label.code, display: formatLabelCode(label.code), qrSrc: qr.src, modules: qr.modules };
+    return { code: label.code, display: formatLabelCode(label.code), qrSrc: qr.src, modules: qr.modules, lines: labelLines(access.sector.name, label.assetNumber) };
   });
-  // A logo padrão do core (/brand/...) não é a marca da instituição: sem logo própria, a etiqueta sai sem logo.
-  const logoUrl = brand.logoUrl && !brand.logoUrl.startsWith("/brand/") ? brand.logoUrl : null;
   return (
     <main className="mx-auto w-full max-w-5xl space-y-6 bg-background p-6 text-foreground print:m-0 print:max-w-none print:p-0">
       <header className="space-y-1 print:hidden">
@@ -1459,7 +1490,43 @@ export async function LabelPrintPage({ params }: { params: Promise<{ lote: strin
           {plural(batch.labels.length, "etiqueta", "etiquetas")}. Imprima em papel adesivo e cole no equipamento. Depois, leia a etiqueta com o celular para cadastrá-lo.
         </p>
       </header>
-      <LabelSheet labels={labels.map(({ code, display, qrSrc }) => ({ code, display, qrSrc }))} modules={Math.max(21, ...labels.map((label) => label.modules))} logoUrl={logoUrl} />
+      <LabelSheet labels={labels.map(({ code, display, qrSrc, lines }) => ({ code, display, qrSrc, lines }))} modules={Math.max(21, ...labels.map((label) => label.modules))} logoUrl={logoUrl} />
+    </main>
+  );
+}
+
+/** As linhas de texto da etiqueta: o setor e, quando já é de um equipamento, o número de patrimônio. */
+function labelLines(sectorName: string, assetNumber: string | null): SheetLine[] {
+  return [{ text: sectorName }, ...(assetNumber ? [{ text: `Pat. ${assetNumber}`, mono: true }] : [])];
+}
+
+/** A logo da etiqueta: só se a instituição deixou (/admin/patrimonio) e a marca do portal tem logo própria. */
+async function labelLogoUrl(): Promise<string | null> {
+  const [enabled, brand] = await Promise.all([labelLogoForViewer(), getBrandConfig("svg")]);
+  // A logo padrão do core (/brand/...) não é a marca da instituição: sem logo própria, a etiqueta sai sem logo.
+  return enabled && brand.logoUrl && !brand.logoUrl.startsWith("/brand/") ? brand.logoUrl : null;
+}
+
+/** A etiqueta de um equipamento só, para reimprimir (/ext/patrimonio/etiqueta/:assetId). Abre para quem vê o equipamento. */
+export async function AssetLabelPrintPage({ params }: { params: Promise<{ assetId: string }> }) {
+  const { assetId } = await params;
+  const access = await enter(assetLabelPrintHref(assetId));
+  const result = await getAssetHandler(assetId);
+  if (!result.success || !result.data.labelCode) notFound();
+  const asset = result.data;
+  const code = asset.labelCode as string;
+  const sectorName = access.sectors.find((item) => item.sector.id === asset.sectorId)?.sector.name ?? "";
+  const [origin, logoUrl] = await Promise.all([getSiteOrigin(), labelLogoUrl()]);
+  const qr = qrImage(`${origin}${labelHref(code)}`);
+  return (
+    <main className="mx-auto w-full max-w-5xl space-y-6 bg-background p-6 text-foreground print:m-0 print:max-w-none print:p-0">
+      <header className="space-y-1 print:hidden">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Etiqueta {formatLabelCode(code)} · {asset.name}
+        </h1>
+        <p className="text-sm text-muted-foreground">Reimpressão da etiqueta deste equipamento: o código e o QR são os mesmos; o texto sai com os dados de agora.</p>
+      </header>
+      <LabelSheet labels={[{ code, display: formatLabelCode(code), qrSrc: qr.src, lines: labelLines(sectorName, formatAssetNumber(asset.assetNumber)) }]} modules={Math.max(21, qr.modules)} logoUrl={logoUrl} />
     </main>
   );
 }
@@ -1660,7 +1727,7 @@ export async function ManagePage({ params }: { params: SectorParams }) {
         <Problem message={catalog.error.message} />
       ) : (
         <>
-          {current.hasFeature("assets") && <CategoriesAdmin sector={slug} lamp={current.hasFeature("lamp_hours")} categories={catalog.data.categories} />}
+          {current.hasFeature("assets") && <CategoriesAdmin sector={slug} lamp={current.hasFeature("lamp_hours")} labels={current.hasFeature("labels")} categories={catalog.data.categories} />}
           <section className="space-y-3" aria-labelledby="patrimonio-manage-places">
             <div className="space-y-1">
               <h2 id="patrimonio-manage-places" className="text-lg font-semibold tracking-tight text-foreground">

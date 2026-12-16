@@ -88,7 +88,9 @@ function CustomField({ field, value }: { field: CustomFieldDef; value: string | 
 export function AssetForm({ sector, categories, locations, teams, suppliers, canSeeCosts, askLabel: labelsOn = true, editing, scannedLabel }: Props) {
   const router = useRouter();
   const [busy, startTransition] = useTransition();
-  const [categoryId, setCategoryId] = useState(editing?.values.categoryId ?? "");
+  // Etiqueta lida: a categoria já vem escolhida pelo prefixo do código (o servidor confere pelo lote da etiqueta).
+  const scannedCategory = scannedLabel ? categories.find((category) => category.labelPrefix && scannedLabel.startsWith(category.labelPrefix)) : undefined;
+  const [categoryId, setCategoryId] = useState(editing?.values.categoryId ?? scannedCategory?.id ?? "");
   const [responsibleEmail, setResponsibleEmail] = useState(editing?.values.responsibleEmail ?? "");
   const [error, setError] = useState<string | null>(null);
   const values = editing?.values;

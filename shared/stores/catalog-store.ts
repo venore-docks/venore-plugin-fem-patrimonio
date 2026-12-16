@@ -18,11 +18,17 @@ export async function findCategory(id: string): Promise<CategoryRow | null> {
   return row ?? null;
 }
 
-export async function insertCategory(values: { sectorId: string; name: string; tracksLampHours: boolean }): Promise<CategoryRow> {
+/** A categoria (de qualquer setor) que usa o prefixo de etiqueta. */
+export async function findCategoryByPrefix(prefix: string): Promise<CategoryRow | null> {
+  const [row] = await db.select().from(assetCategories).where(eq(assetCategories.labelPrefix, prefix)).limit(1);
+  return row ?? null;
+}
+
+export async function insertCategory(values: { sectorId: string; name: string; tracksLampHours: boolean; labelPrefix: string | null }): Promise<CategoryRow> {
   const [row] = await db.insert(assetCategories).values(values).returning();
   return row;
 }
 
-export async function updateCategory(id: string, values: { name: string; tracksLampHours: boolean; active: boolean; customFields?: CategoryRow["customFields"] }): Promise<void> {
+export async function updateCategory(id: string, values: { name: string; tracksLampHours: boolean; active: boolean; labelPrefix?: string | null; customFields?: CategoryRow["customFields"] }): Promise<void> {
   await db.update(assetCategories).set(values).where(eq(assetCategories.id, id));
 }

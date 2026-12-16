@@ -5,7 +5,7 @@ import { assetWarnings, needsAttention, parseAssetFields, parseInitialStatus, pl
 import { assetCosts, describeEvent } from "./events";
 import { formatAssetNumber, normalizeAssetNumber } from "./asset-number";
 import { DEFAULT_BADGE_SETTINGS, parseBadgeSettings } from "./badges";
-import { drawLabelCodes, formatLabelCode, isLabelCode, labelPath, labelProblem, normalizeLabelCode } from "./labels";
+import { LABEL_SEQUENCE_MAX, formatLabelCode, isLabelCode, isLabelPrefix, labelPath, labelProblem, nextSequenceCodes, normalizeLabelCode, normalizeLabelPrefix, sequenceCode, sequenceIndex } from "./labels";
 import { centsToInput, formatCents, parseCents } from "./money";
 import { cleanLongText, cleanText, normalizeForSearch, parseInteger, parseIsoDay, plural } from "./text";
 
@@ -19,16 +19,18 @@ describe("etiquetas", () => {
     expect(isLabelCode("EVCDP3")).toBe(true);
     expect(isLabelCode("EVCDP")).toBe(false);
     // O, I, L, Z, S, B e os números 0, 1, 2, 5, 8 não entram: confundem na digitação.
-    for (const confusing of ["OVCDP3", "EVCDP0", "EVCDP1", "EVCDPS", "EVCDPB", "EVCDP8"]) expect(isLabelCode(confusing)).toBe(false);
+    for (const confusing of ["0VCDP3", "EVCDP0", "EVCDP1", "EVCDPS", "EVCDPB", "EVCDP8"]) expect(isLabelCode(confusing)).toBe(false);
+    // O prefixo (as 3 primeiras) é escolhido pelo administrador: qualquer letra vale.
+    for (const prefixed of ["IMPAAA", "SLAAAC", "NTB347"]) expect(isLabelCode(prefixed)).toBe(true);
   });
 
   it("formata, monta o endereço do QR e explica por que uma etiqueta não pode ser usada", () => {
-    expect(formatLabelCode("EVCDP3")).toBe("EVCDP3");
+    expect(formatLabelCode("EVCDP3")).toBe("EVC DP3");
     expect(formatLabelCode(null)).toBe("");
     expect(labelPath("EVCDP3")).toBe("/q/EVCDP3");
-    expect(labelProblem(null, "EVCDP3", "s1")).toBe("A etiqueta EVCDP3 não existe.");
-    expect(labelProblem({ targetType: null, sectorId: "s2" }, "EVCDP3", "s1")).toBe("A etiqueta EVCDP3 é de outro setor.");
-    expect(labelProblem({ targetType: "asset", sectorId: "s1" }, "EVCDP3", "s1")).toBe("A etiqueta EVCDP3 já está em uso.");
+    expect(labelProblem(null, "EVCDP3", "s1")).toBe("A etiqueta EVC DP3 não existe.");
+    expect(labelProblem({ targetType: null, sectorId: "s2" }, "EVCDP3", "s1")).toBe("A etiqueta EVC DP3 é de outro setor.");
+    expect(labelProblem({ targetType: "asset", sectorId: "s1" }, "EVCDP3", "s1")).toBe("A etiqueta EVC DP3 já está em uso.");
     expect(labelProblem({ targetType: null, sectorId: "s1" }, "EVCDP3", "s1")).toBeNull();
   });
 
@@ -49,11 +51,34 @@ describe("etiquetas", () => {
     expect(DEFAULT_BADGE_SETTINGS.labelTone).toBe("primary");
   });
 
-  it("sorteia códigos diferentes entre si e dos que já existem", () => {
-    // AAAAAA, AAAAAA de novo (repetido, descartado), CCCCCC (já existe, descartado), DDDDDD.
-    const draws = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2];
-    let index = 0;
-    expect(drawLabelCodes(2, new Set(["CCCCCC"]), () => draws[index++])).toEqual(["AAAAAA", "DDDDDD"]);
+  it("prefixo da etiqueta: 3 letras, sem acento", () => {
+    expect(normalizeLabelPrefix(" prj ")).toBe("PRJ");
+    expect(normalizeLabelPrefix("çã1-x")).toBe("CAX");
+    expect(isLabelPrefix("PRJ")).toBe(true);
+    for (const wrong of ["", "PR", "PRJT", "PR1"]) expect(isLabelPrefix(wrong)).toBe(false);
+  });
+
+  it("código em sequência: conta no alfabeto das etiquetas e continua do maior que existe", () => {
+    expect(sequenceCode("PRJ", 0)).toBe("PRJAAA");
+    expect(sequenceCode("PRJ", 1)).toBe("PRJAAC");
+    expect(sequenceCode("PRJ", 24)).toBe("PRJACA");
+    expect(sequenceCode("PRJ", LABEL_SEQUENCE_MAX - 1)).toBe("PRJ999");
+    expect(sequenceIndex("PRJACA", "PRJ")).toBe(24);
+    expect(sequenceIndex("IMPACA", "PRJ")).toBeNull();
+
+    expect(nextSequenceCodes("PRJ", [], 3)).toEqual(["PRJAAA", "PRJAAC", "PRJAAD"]);
+    // Continua depois do maior, mesmo com buraco no meio; código de outro prefixo não conta.
+    expect(nextSequenceCodes("PRJ", ["PRJAAA", "PRJAAD", "IMPAAY"], 2)).toEqual(["PRJAAE", "PRJAAF"]);
+    expect(nextSequenceCodes("PRJ", ["PRJ997"], 1)).toEqual(["PRJ999"]);
+    expect(nextSequenceCodes("PRJ", ["PRJ997"], 2)).toBeNull();
+  });
+
+  it("etiqueta de lote com categoria só se liga a equipamento dessa categoria", () => {
+    const label = { targetType: null, sectorId: "s1", categoryId: "c1", categoryName: "Projetor" };
+    expect(labelProblem(label, "PRJAAA", "s1", "c1")).toBeNull();
+    expect(labelProblem(label, "PRJAAA", "s1", "c2")).toBe("A etiqueta PRJ AAA é da categoria Projetor: escolha essa categoria ou use outra etiqueta.");
+    // Lote de antes (sem categoria) serve a qualquer categoria do setor.
+    expect(labelProblem({ targetType: null, sectorId: "s1", categoryId: null }, "EVCDP3", "s1", "c2")).toBeNull();
   });
 });
 
@@ -234,7 +259,7 @@ describe("histórico na tela", () => {
   it("descreve cada tipo de registro", () => {
     expect(describeEvent({ kind: "registered", labelCode: "EVCDP3", locationName: "Sala 101", status: "in_use" }, null, { canSeeCosts: false }, now)).toEqual({
       title: "Cadastrado",
-      lines: ["Sala 101 · Em uso · etiqueta EVCDP3"],
+      lines: ["Sala 101 · Em uso · etiqueta EVC DP3"],
     });
     expect(describeEvent({ kind: "moved", fromLocationId: "a", fromLocationName: "Sala 101", toLocationId: "b", toLocationName: "Oficina", reason: "" }, null, { canSeeCosts: false }, now)).toEqual({
       title: "Mudou de local",

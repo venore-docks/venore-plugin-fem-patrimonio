@@ -1,5 +1,6 @@
-// Etiquetas: 6 caracteres de um alfabeto sem os pares que se confundem na hora de digitar
-// (0/O, 1/I/L, 2/Z, 5/S, 8/B). O QR da etiqueta leva só o endereço `<portal>/q/<código>`. Puro.
+// Etiquetas: 6 caracteres. Os 3 primeiros são o prefixo da categoria (letras escolhidas pelo administrador do setor);
+// os 3 últimos, de um alfabeto sem os pares que se confundem na hora de digitar (0/O, 1/I/L, 2/Z, 5/S, 8/B). O QR da
+// etiqueta leva só o endereço `<portal>/q/<código>`. Puro.
 
 export const LABEL_ALPHABET = "ACDEFGHJKMNPQRTUVWXY3479";
 export const LABEL_LENGTH = 6;
@@ -12,34 +13,73 @@ export function normalizeLabelCode(value: unknown): string {
     .replace(/[^A-Z0-9]/g, "");
 }
 
-/** Código que este sistema poderia ter gerado (não diz se existe). */
+/**
+ * Código que este sistema poderia ter gerado (não diz se existe): prefixo de letras (ou do alfabeto, nos códigos
+ * sorteados de antes) e 3 caracteres do alfabeto.
+ */
 export function isLabelCode(code: string): boolean {
-  return code.length === LABEL_LENGTH && [...code].every((char) => LABEL_ALPHABET.includes(char));
+  if (code.length !== LABEL_LENGTH) return false;
+  const head = [...code.slice(0, 3)];
+  const tail = [...code.slice(3)];
+  return head.every((char) => /[A-Z]/.test(char) || LABEL_ALPHABET.includes(char)) && tail.every((char) => LABEL_ALPHABET.includes(char));
 }
 
-/** Como o código aparece: as 6 letras juntas, sem traço ("EVCDP3"). */
+/** Como o código aparece: dois grupos de 3 com um espaço ("EVCDP3" → "EVC DP3"). Guardado sempre junto. */
 export function formatLabelCode(code: string | null | undefined): string {
-  return code ? code.toUpperCase() : "";
+  if (!code) return "";
+  const upper = code.toUpperCase();
+  return upper.length === LABEL_LENGTH ? `${upper.slice(0, 3)} ${upper.slice(3)}` : upper;
 }
 
-/** `randomIndex(n)` devolve um inteiro em [0, n). O sorteio vem de fora para o teste ser determinístico. */
-export function drawLabelCode(randomIndex: (exclusiveMax: number) => number): string {
-  let code = "";
-  for (let position = 0; position < LABEL_LENGTH; position += 1) code += LABEL_ALPHABET[randomIndex(LABEL_ALPHABET.length)];
-  return code;
+// Código em sequência: o prefixo da categoria (3 letras, definidas pelo administrador do setor) e 3 caracteres do
+// alfabeto, contados em ordem: PRJ AAA, PRJ AAC, PRJ AAD... (24³ = 13.824 por prefixo). O lote sai em ordem e a folha
+// impressa cobre uma faixa seguida. Os códigos sorteados de antes (6 caracteres do alfabeto) continuam valendo.
+
+export const LABEL_PREFIX_LENGTH = 3;
+const SEQUENCE_LENGTH = LABEL_LENGTH - LABEL_PREFIX_LENGTH;
+export const LABEL_SEQUENCE_MAX = LABEL_ALPHABET.length ** SEQUENCE_LENGTH;
+
+/** O prefixo digitado: só letras, maiúsculas, sem acento. Vazio = sem prefixo. */
+export function normalizeLabelPrefix(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "");
 }
 
-/** `count` códigos diferentes entre si e de `taken`. */
-export function drawLabelCodes(count: number, taken: ReadonlySet<string>, randomIndex: (exclusiveMax: number) => number): string[] {
-  const used = new Set(taken);
-  const codes: string[] = [];
-  while (codes.length < count) {
-    const code = drawLabelCode(randomIndex);
-    if (used.has(code)) continue;
-    used.add(code);
-    codes.push(code);
+export function isLabelPrefix(prefix: string): boolean {
+  return /^[A-Z]{3}$/.test(prefix);
+}
+
+/** O código de número `index` (0, 1, 2...) do prefixo. */
+export function sequenceCode(prefix: string, index: number): string {
+  let rest = "";
+  let value = index;
+  for (let position = 0; position < SEQUENCE_LENGTH; position += 1) {
+    rest = LABEL_ALPHABET[value % LABEL_ALPHABET.length] + rest;
+    value = Math.floor(value / LABEL_ALPHABET.length);
   }
-  return codes;
+  return prefix + rest;
+}
+
+/** O número do código na sequência do prefixo, ou null se o código não é desse prefixo. */
+export function sequenceIndex(code: string, prefix: string): number | null {
+  if (code.length !== LABEL_LENGTH || !code.startsWith(prefix)) return null;
+  let index = 0;
+  for (const char of code.slice(LABEL_PREFIX_LENGTH)) {
+    const digit = LABEL_ALPHABET.indexOf(char);
+    if (digit < 0) return null;
+    index = index * LABEL_ALPHABET.length + digit;
+  }
+  return index;
+}
+
+/** Os próximos `count` códigos do prefixo, depois do maior que já existe. Null se a sequência acabou. */
+export function nextSequenceCodes(prefix: string, existing: readonly string[], count: number): string[] | null {
+  const highest = existing.reduce((max, code) => Math.max(max, sequenceIndex(code, prefix) ?? -1), -1);
+  if (highest + count >= LABEL_SEQUENCE_MAX) return null;
+  return Array.from({ length: count }, (_, offset) => sequenceCode(prefix, highest + 1 + offset));
 }
 
 export const QR_PATH = "/q";
@@ -57,13 +97,16 @@ export function labelPath(code: string): string {
   return `${QR_PATH}/${code}`;
 }
 
+export type LinkableLabel = { targetType: string | null; sectorId: string; categoryId?: string | null; categoryName?: string | null };
+
 /**
- * Uma etiqueta só pode ser ligada se existe, é do setor (do lote que a gerou) e ainda está livre. Devolve a mensagem
- * do problema, ou null.
+ * Uma etiqueta só pode ser ligada se existe, é do setor (do lote que a gerou), da categoria do equipamento (lote com
+ * categoria) e ainda está livre. Devolve a mensagem do problema, ou null.
  */
-export function labelProblem(label: { targetType: string | null; sectorId: string } | null, code: string, sectorId: string): string | null {
+export function labelProblem(label: LinkableLabel | null, code: string, sectorId: string, categoryId?: string): string | null {
   if (!label) return `A etiqueta ${formatLabelCode(code)} não existe.`;
   if (label.sectorId !== sectorId) return `A etiqueta ${formatLabelCode(code)} é de outro setor.`;
   if (label.targetType) return `A etiqueta ${formatLabelCode(code)} já está em uso.`;
+  if (label.categoryId && categoryId && label.categoryId !== categoryId) return `A etiqueta ${formatLabelCode(code)} é da categoria ${label.categoryName ?? "de outro tipo"}: escolha essa categoria ou use outra etiqueta.`;
   return null;
 }

@@ -205,14 +205,15 @@ describe("cada setor só enxerga o que é dele", () => {
 
     const lasers = world().addCategory("Laser", { sector: impressoras });
     world().addLabel("EVCDP3", ti);
-    expect(failureOf(await registerAsset(other, { ...form, categoryId: lasers.id, labelCode: "EVCDP3" }))).toEqual({ code: "LABEL", message: "A etiqueta EVCDP3 é de outro setor." });
+    expect(failureOf(await registerAsset(other, { ...form, categoryId: lasers.id, labelCode: "EVCDP3" }))).toEqual({ code: "LABEL", message: "A etiqueta EVC DP3 é de outro setor." });
     expect(world().assets).toHaveLength(0);
   });
 
   it("o lote de etiquetas é do setor que o gerou; quem atua nos dois setores abre as duas", async () => {
     const impressoras = world().addSector("Impressoras", TECH_FEATURES, "impressoras");
     const other = world().access(impressoras, "admin", [], BIA);
-    const [code] = unwrap(await generateLabels(other, 1, () => 0)).codes;
+    const lasers = world().addCategory("Laser", { sector: impressoras, labelPrefix: "LSR" });
+    const [code] = unwrap(await generateLabels(other, { categoryId: lasers.id, quantity: 1 })).codes;
 
     expect(unwrap(await resolveLabel(world().portal(tiAdmin), code))).toEqual({ kind: "other_sector", code, sectorName: "Impressoras" });
     expect(unwrap(await resolveLabel(world().portal(tiAdmin, world().access(impressoras, "agent", ["register"], ANA)), code))).toMatchObject({ kind: "free", sectorSlug: "impressoras", sectorName: "Impressoras", canRegister: true });

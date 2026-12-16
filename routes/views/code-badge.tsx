@@ -20,39 +20,47 @@ export function toneClass(tone: BadgeTone): string {
   return TONE_CLASS[tone];
 }
 
-function Badge({ tone, kind, children }: { tone: BadgeTone; kind: string; children: React.ReactNode }) {
+/** "sm" nas listas (metade do tamanho da ficha); "md" na ficha e na prévia do admin. */
+export type BadgeSize = "sm" | "md";
+
+const SIZE_CLASS: Record<BadgeSize, string> = {
+  sm: "rounded px-1 py-px text-[0.625rem] leading-none",
+  md: "rounded-md px-2 py-0.5 text-xs",
+};
+
+function Badge({ tone, kind, size, children }: { tone: BadgeTone; kind: string; size: BadgeSize; children: React.ReactNode }) {
   return (
-    <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 font-mono text-xs font-medium whitespace-nowrap", TONE_CLASS[tone])}>
+    <span className={cn("inline-flex shrink-0 items-center gap-1 font-mono font-medium whitespace-nowrap", SIZE_CLASS[size], TONE_CLASS[tone])}>
       <span className="sr-only">{kind} </span>
       {children}
     </span>
   );
 }
 
-export function LabelBadge({ code, settings }: { code: string | null | undefined; settings: BadgeSettings }) {
+export function LabelBadge({ code, settings, size = "md" }: { code: string | null | undefined; settings: BadgeSettings; size?: BadgeSize }) {
   if (!code) return null;
   return (
-    <Badge tone={settings.labelTone} kind="Etiqueta">
+    <Badge tone={settings.labelTone} kind="Etiqueta" size={size}>
       {formatLabelCode(code)}
     </Badge>
   );
 }
 
-export function AssetNumberBadge({ value, settings }: { value: string | null | undefined; settings: BadgeSettings }) {
+export function AssetNumberBadge({ value, settings, size = "md" }: { value: string | null | undefined; settings: BadgeSettings; size?: BadgeSize }) {
   if (!value) return null;
   return (
-    <Badge tone={settings.assetNumberTone} kind="Patrimônio">
+    <Badge tone={settings.assetNumberTone} kind="Patrimônio" size={size}>
       {formatAssetNumber(value)}
     </Badge>
   );
 }
 
 /** Os dois selos lado a lado, a etiqueta primeiro. Sem etiqueta, só o patrimônio. */
-export function AssetCodes({ labelCode, assetNumber, settings }: { labelCode: string | null | undefined; assetNumber: string; settings: BadgeSettings }) {
+export function AssetCodes({ labelCode, assetNumber, settings, size = "md" }: { labelCode: string | null | undefined; assetNumber: string; settings: BadgeSettings; size?: BadgeSize }) {
   return (
-    <span className="inline-flex flex-wrap items-center gap-1.5">
-      <LabelBadge code={labelCode} settings={settings} />
-      <AssetNumberBadge value={assetNumber} settings={settings} />
+    <span className={cn("inline-flex flex-wrap items-center", size === "sm" ? "gap-1" : "gap-1.5")}>
+      <LabelBadge code={labelCode} settings={settings} size={size} />
+      <AssetNumberBadge value={assetNumber} settings={settings} size={size} />
     </span>
   );
 }
