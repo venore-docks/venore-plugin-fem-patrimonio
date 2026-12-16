@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getPluginAdminPageData } from "@venore/plugin-sdk/admin";
 import { AdminAccessDenied, AdminPageHeader, Button } from "@venore/plugin-sdk/ui";
 import { getBrandConfig } from "@venore/plugin-sdk/brand";
-import { badgeSettingsForViewer, labelLogoForViewer } from "../../features/manage-display/handler";
+import { badgeSettingsForViewer, labelLogoForViewer, labelLogoMediaForAdmin } from "../../features/manage-display/handler";
 import { listPlaceAdminsHandler } from "../../features/manage-places/handler";
 import { listSectorsForAdminHandler } from "../../features/manage-sectors/handler";
 import { HOME } from "../../shared/links";
@@ -22,6 +22,7 @@ export default async function PatrimonioAdminPage() {
     return <AdminAccessDenied message="Você não tem permissão para administrar o Patrimônio." />;
   }
   const [sectors, placeAdmins, badges, labelLogo, brand] = await Promise.all([listSectorsForAdminHandler(), listPlaceAdminsHandler(), badgeSettingsForViewer(), labelLogoForViewer(), getBrandConfig("svg")]);
+  const logoMedia = await labelLogoMediaForAdmin(labelLogo.mediaId);
   if (!sectors.success) {
     return <p className="text-sm text-destructive">Erro ao carregar os setores: {sectors.error.message}</p>;
   }
@@ -40,7 +41,7 @@ export default async function PatrimonioAdminPage() {
       <SectorsAdmin sectors={sectors.data} />
       <BadgeSettingsAdmin settings={badges} />
       {/* A logo padrão do core (/brand/...) não é a marca da instituição. */}
-      <LabelPrintSettingsAdmin labelLogo={labelLogo} hasBrandLogo={Boolean(brand.logoUrl && !brand.logoUrl.startsWith("/brand/"))} />
+      <LabelPrintSettingsAdmin labelLogo={labelLogo.enabled} media={logoMedia} hasBrandLogo={Boolean(brand.logoUrl && !brand.logoUrl.startsWith("/brand/"))} />
       {placeAdmins.success ? <PlaceAdmins admins={placeAdmins.data} /> : <p className="text-sm text-destructive">Erro ao carregar os administradores de locais: {placeAdmins.error.message}</p>}
     </div>
   );

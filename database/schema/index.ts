@@ -533,7 +533,8 @@ export const displaySettings = patrimonioSchema.table("display_settings", {
   id: text("id").primaryKey().default("main"),
   labelTone: text("label_tone").notNull().default("primary"),
   assetNumberTone: text("asset_number_tone").notNull().default("neutral"),
-  // A logo da marca do portal entra na etiqueta impressa.
+  // A etiqueta impressa leva logo: a imagem enviada em /admin/patrimonio (mídia do core) ou, sem ela, a da marca do portal.
   labelLogo: boolean("label_logo").notNull().default(true),
+  labelLogoMediaId: text("label_logo_media_id"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

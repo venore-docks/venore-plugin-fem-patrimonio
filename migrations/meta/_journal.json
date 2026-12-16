@@ -57,6 +57,13 @@
       "when": 1797431395357,
       "tag": "0007_etiquetas_por_categoria",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797436366154,
+      "tag": "0008_logo_da_etiqueta",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "patrimonio"."display_settings" ADD COLUMN "label_logo_media_id" text;

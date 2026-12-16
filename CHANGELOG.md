@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.8.0
+
+- **Logo da etiqueta enviada no admin**: em `/admin/patrimonio` › "Etiqueta impressa", envie (ou escolha da
+  biblioteca de mídia) a imagem que sai na etiqueta. Sem imagem, continua valendo a logo da marca do portal.
+- **Dar baixa à vista na ficha**: botão "Dar baixa" com diálogo que pede o motivo (antes ficava em Mais ações ›
+  Mudar situação). Continua desfazível.
+- **Apagar equipamento**: só o administrador do setor, para cadastro errado ou de teste. O diálogo pede o número de
+  patrimônio digitado; o equipamento some com o histórico, e a etiqueta e o número ficam livres para reuso.
+
 ## v0.7.0
 
 - **Etiqueta com prefixo da categoria, em sequência**: o código deixa de ser sorteado. Cada categoria ganha um

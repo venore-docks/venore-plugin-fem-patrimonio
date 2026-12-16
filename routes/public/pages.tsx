@@ -7,7 +7,7 @@ import { Button, Input, cn } from "@venore/plugin-sdk/ui";
 import { RETIRED, type AssetDetail, type Capability, type Count } from "../../contracts/types";
 import { getAssetHandler } from "../../features/get-asset/handler";
 import { getHomeHandler } from "../../features/get-home/handler";
-import { badgeSettingsForViewer, labelLogoForViewer } from "../../features/manage-display/handler";
+import { badgeSettingsForViewer, labelLogoForViewer, labelLogoMediaUrl } from "../../features/manage-display/handler";
 import { getLabelBatchHandler, listLabelBatchesHandler } from "../../features/get-label-sheet/handler";
 import { getReportHandler } from "../../features/get-report/handler";
 import { getStockItemHandler } from "../../features/get-stock-item/handler";
@@ -79,6 +79,7 @@ import { SuppliersAdmin } from "../ui/suppliers-admin";
 import { TeamsAdmin } from "../ui/teams-admin";
 import { AssetForm } from "../ui/asset-form";
 import { AssetMoreActions } from "../ui/asset-more-actions";
+import { AssetRemoveActions } from "../ui/asset-remove-actions";
 import { CategoriesAdmin } from "../ui/catalog-admin";
 import { PlacesAdmin } from "../ui/places-admin";
 import { FIELD_CLASS } from "../ui/fields";
@@ -975,6 +976,8 @@ export async function AssetPage({ params }: { params: AssetParams }) {
   ]);
   const locations = catalog?.success ? catalog.data.locations : [];
   const lamp = lampText(asset);
+  const canRetire = current.can("move") && !retired;
+  const canDelete = current.can("manageSector");
 
   return (
     <Frame
@@ -989,8 +992,9 @@ export async function AssetPage({ params }: { params: AssetParams }) {
       }
       back={back}
       actions={
-        current.can("registerAssets") || (current.can("intervene") && !retired) ? (
+        current.can("registerAssets") || (current.can("intervene") && !retired) || canRetire || canDelete ? (
           <div className="flex flex-wrap gap-2">
+            <AssetRemoveActions assetId={asset.id} assetName={asset.name} assetNumber={asset.assetNumber} canRetire={canRetire} loaned={Boolean(asset.loanedTo)} canDelete={canDelete} afterDeleteHref={assetsHref(slug)} />
             {current.can("registerAssets") && (
               <Button variant="outline" asChild>
                 <Link href={editAssetHref(slug, asset.id)}>
@@ -1500,11 +1504,17 @@ function labelLines(sectorName: string, assetNumber: string | null): SheetLine[]
   return [{ text: sectorName }, ...(assetNumber ? [{ text: `Pat. ${assetNumber}`, mono: true }] : [])];
 }
 
-/** A logo da etiqueta: só se a instituição deixou (/admin/patrimonio) e a marca do portal tem logo própria. */
+/** A logo da etiqueta, se a instituição deixou (/admin/patrimonio): a imagem enviada lá ou, sem ela, a da marca do portal. */
 async function labelLogoUrl(): Promise<string | null> {
-  const [enabled, brand] = await Promise.all([labelLogoForViewer(), getBrandConfig("svg")]);
+  const settings = await labelLogoForViewer();
+  if (!settings.enabled) return null;
+  if (settings.mediaId) {
+    const uploaded = await labelLogoMediaUrl(settings.mediaId);
+    if (uploaded) return uploaded;
+  }
+  const brand = await getBrandConfig("svg");
   // A logo padrão do core (/brand/...) não é a marca da instituição: sem logo própria, a etiqueta sai sem logo.
-  return enabled && brand.logoUrl && !brand.logoUrl.startsWith("/brand/") ? brand.logoUrl : null;
+  return brand.logoUrl && !brand.logoUrl.startsWith("/brand/") ? brand.logoUrl : null;
 }
 
 /** A etiqueta de um equipamento só, para reimprimir (/ext/patrimonio/etiqueta/:assetId). Abre para quem vê o equipamento. */

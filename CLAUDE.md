@@ -34,7 +34,12 @@ de tela em português.
 - **Nada se apaga.** `asset_events` e `stock_movements` só recebem inserções. Erro se desfaz com estorno (`planReversal`), que é outro
   registro e não se estorna. Local e situação só voltam se nada mudou depois; numa intervenção, cada efeito volta se
   ainda está como ela deixou. Locais, categorias, itens de estoque e setores são desativados, nunca apagados. A exceção é `sector_members`, que
-  é configuração: tirar uma pessoa do setor apaga o vínculo (os registros dela guardam o nome copiado).
+  é configuração: tirar uma pessoa do setor apaga o vínculo (os registros dela guardam o nome copiado). A outra é
+  apagar equipamento (`features/delete-asset`, `Unit.purgeAsset`): só o administrador do setor (`manageSector`),
+  para cadastro errado ou de teste, com o número de patrimônio digitado (`deleteConfirmationMatches`, conferido no
+  servidor). Leva o histórico, vínculos, itens de conferência, chamados ligados e aceites; a etiqueta volta a ficar
+  livre. Equipamento que existiu sai de uso pela baixa ("Dar baixa", à vista na ficha). Os dois pedem diálogo de
+  confirmação (exceção pedida à regra "grava e oferece Desfazer").
 - **Separação por setor vale no servidor** (`shared/access.ts`). A tela usa `capabilities` só para esconder. Registro
   de outro setor responde "não encontrado" (nem a existência é revelada). Valores (compra, mão de obra, custo do
   estoque) saem do servidor apenas para quem tem `viewCosts` no setor: o texto de cada registro é montado no servidor
@@ -62,7 +67,8 @@ de tela em português.
 - **Etiqueta impressa** (`routes/ui/label-sheet.tsx`, `shared/rules/label-layout.ts`): QR à esquerda; à direita logo,
   código, fio e linhas (setor, `Pat. 000 000`). O código e o QR não mudam; o texto é do momento da impressão (reimprimir
   pela ficha: `/ext/patrimonio/etiqueta/:assetId`). A logo entra se `display_settings.label_logo` (em
-  `/admin/patrimonio`) e a marca do portal tiver logo própria. Preto puro: texto e fio em SVG, nunca cor do tema.
+  `/admin/patrimonio`): a imagem enviada lá (`label_logo_media_id`, mídia pública do core) ou, sem ela, a logo
+  própria da marca do portal. Preto puro: texto e fio em SVG, nunca cor do tema.
 - **Selos dos códigos** (`routes/views/code-badge.tsx`, `shared/rules/badges.ts`): etiqueta e patrimônio aparecem em
   selos nas listas e na ficha, a etiqueta primeiro. O tom de cada um vem de `display_settings` (uma linha, configurada
   em `/admin/patrimonio`; sem linha, os padrões) e vira tokens do tema; nunca cor literal.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { daysBetween, formatDay, formatWhen, todayIso } from "../dates";
 import { capabilitiesFor, grantsFor, normalizeFeatures, normalizeGrants, sectorSlug } from "../features";
-import { assetWarnings, needsAttention, parseAssetFields, parseInitialStatus, planStatusChange, reversalCapability } from "./assets";
+import { assetWarnings, deleteConfirmationMatches, needsAttention, parseAssetFields, parseInitialStatus, planStatusChange, reversalCapability } from "./assets";
 import { assetCosts, describeEvent } from "./events";
 import { formatAssetNumber, normalizeAssetNumber } from "./asset-number";
 import { DEFAULT_BADGE_SETTINGS, parseBadgeSettings } from "./badges";
@@ -309,5 +309,16 @@ describe("histórico na tela", () => {
       ]),
     ).toEqual({ purchaseCents: 350_000, laborCents: 45_000, totalCents: 395_000 });
     expect(assetCosts(null, [])).toEqual({ purchaseCents: null, laborCents: 0, totalCents: 0 });
+  });
+});
+
+describe("confirmação para apagar", () => {
+  it("vale o número de patrimônio com ou sem a pontuação; vazio nunca confirma", () => {
+    expect(deleteConfirmationMatches("004512", "004 512")).toBe(true);
+    expect(deleteConfirmationMatches("004512", "004.512")).toBe(true);
+    expect(deleteConfirmationMatches("004512", "004513")).toBe(false);
+    expect(deleteConfirmationMatches("PAT-0702", "pat-0702")).toBe(true);
+    expect(deleteConfirmationMatches("", "")).toBe(false);
+    expect(deleteConfirmationMatches("004512", undefined)).toBe(false);
   });
 });

@@ -4,6 +4,7 @@ import { parseAssetFilter } from "../shared/links";
 import type { Access, SectorAccess } from "../shared/sector-access";
 import { STOCK_FEATURES, TECH_FEATURES, createWorld, type World } from "../tests/support/fake-world";
 import { changeAssetStatus } from "./change-asset-status/service";
+import { deleteAsset } from "./delete-asset/service";
 import { editAsset } from "./edit-asset/service";
 import { generateLabels } from "./generate-labels/service";
 import { getAsset } from "./get-asset/service";
@@ -375,6 +376,30 @@ describe("local e situação", () => {
       expect.objectContaining({ assetNumber: "PAT-0900", status: "waiting_part", warnings: [] }),
     ]);
     expect(unwrap(await listAssets(technician, { search: "", locationId: oficina.id, filter: parseAssetFilter(undefined) })).items).toHaveLength(1);
+  });
+});
+
+describe("apagar equipamento", () => {
+  it("só com o número de patrimônio digitado; some com o histórico, a etiqueta fica livre e o número volta a valer", async () => {
+    world().addLabel("EVCDP3");
+    const assetId = await registerProjector({ labelCode: "EVCDP3" });
+    unwrap(await moveAsset(technician, { assetId, locationId: oficina.id, reason: "teste" }));
+
+    expect(failureOf(await deleteAsset(manager, { assetId, confirmation: "" }))).toEqual({ code: "VALIDATION", message: "Digite o número de patrimônio do equipamento para confirmar." });
+    expect(failureOf(await deleteAsset(manager, { assetId, confirmation: "PAT-0703" })).code).toBe("VALIDATION");
+    expect(world().asset(assetId)).toBeTruthy();
+
+    unwrap(await deleteAsset(manager, { assetId, confirmation: " pat-0702 " }));
+    expect(world().assets.some((asset) => asset.id === assetId)).toBe(false);
+    expect(world().eventsOf(assetId)).toEqual([]);
+    expect(world().label("EVCDP3")).toMatchObject({ targetType: null, targetId: null });
+
+    const again = await registerProjector({ labelCode: "EVCDP3" });
+    expect(world().asset(again)).toMatchObject({ assetNumber: "PAT-0702", labelCode: "EVCDP3" });
+  });
+
+  it("equipamento que não existe (ou já apagado): não encontrado", async () => {
+    expect(failureOf(await deleteAsset(manager, { assetId: "nao-existe", confirmation: "1" })).code).toBe("NOT_FOUND");
   });
 });
 

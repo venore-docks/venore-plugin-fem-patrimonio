@@ -23,7 +23,7 @@ import {
 import { removeAgentHandler, saveAgentHandler } from "../features/manage-members/handler";
 import { searchPeopleHandler } from "../features/search-people/handler";
 import { saveSupplierHandler } from "../features/manage-suppliers/handler";
-import { saveBadgeSettingsHandler, saveLabelLogoHandler } from "../features/manage-display/handler";
+import { saveBadgeSettingsHandler, saveLabelLogoHandler, saveLabelLogoMediaHandler } from "../features/manage-display/handler";
 import { addTeamMemberHandler, removeTeamMemberHandler, saveTeamHandler } from "../features/manage-teams/handler";
 import { updateMaintenanceHandler } from "../features/update-maintenance/handler";
 import { acceptTermHandler } from "../features/my-assets/handler";
@@ -34,6 +34,7 @@ import { registerAssetHandler, type RegisterAssetForm } from "../features/regist
 import { registerInterventionHandler, type InterventionForm } from "../features/register-intervention/handler";
 import { reverseAssetEventHandler } from "../features/reverse-asset-event/handler";
 import { reverseStockMovementHandler } from "../features/reverse-stock-movement/handler";
+import { deleteAssetHandler } from "../features/delete-asset/handler";
 import { editStockItemHandler, registerStockItemHandler, type EditStockItemForm, type RegisterStockItemForm } from "../features/save-stock-item/handler";
 
 // Ações das telas do Patrimônio. Toda regra e autorização ficam no handler (requireSector / requirePlatformAdmin);
@@ -75,6 +76,10 @@ export async function updateMaintenanceAction(input: { assetId: string; dueOn: s
 
 export async function changeAssetStatusAction(input: { assetId: string; status: string; reason: string; maintenanceDueOn?: string; maintenanceSupplierId?: string; maintenanceNote?: string }): Promise<Changed> {
   return run(() => changeAssetStatusHandler(input));
+}
+
+export async function deleteAssetAction(input: { assetId: string; confirmation: string }): Promise<PatrimonioActionResult<{ assetId: string }>> {
+  return run(() => deleteAssetHandler(input));
 }
 
 export async function lendAssetAction(input: { assetId: string; borrower: string; dueOn: string; note: string }): Promise<Changed> {
@@ -209,6 +214,10 @@ export async function saveBadgeSettingsAction(input: { labelTone: string; assetN
 
 export async function saveLabelLogoAction(input: { labelLogo: boolean }): Promise<PatrimonioActionResult<{ labelLogo: boolean }>> {
   return run(() => saveLabelLogoHandler(input));
+}
+
+export async function saveLabelLogoMediaAction(input: { mediaId: string | null }): Promise<PatrimonioActionResult<{ mediaId: string | null }>> {
+  return run(() => saveLabelLogoMediaHandler(input));
 }
 
 export async function saveSupplierAction(input: { id?: string | null; name: string; contact?: string; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {

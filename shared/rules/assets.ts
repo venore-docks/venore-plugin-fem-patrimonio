@@ -453,3 +453,9 @@ function restoreMaintenance(before: MaintenanceSnapshot | undefined): AssetPlan[
 export function isActiveStatus(status: AssetStatus): boolean {
   return ACTIVE_STATUSES.includes(status);
 }
+
+/** Para apagar um equipamento, digita-se o número de patrimônio dele (com ou sem a pontuação). */
+export function deleteConfirmationMatches(assetNumber: string, typed: unknown): boolean {
+  const wanted = normalizeAssetNumber(assetNumber);
+  return wanted.length > 0 && normalizeAssetNumber(typed) === wanted;
+}

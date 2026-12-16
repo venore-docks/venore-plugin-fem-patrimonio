@@ -365,6 +365,14 @@ export function createWorld() {
     async releaseLabel(code) {
       state.labels = state.labels.map((label) => (label.code === code ? { ...label, targetType: null, targetId: null, assignedAt: null } : label));
     },
+    async purgeAsset(assetId) {
+      state.assetTickets = state.assetTickets.filter((ticket) => ticket.assetId !== assetId);
+      state.inventoryItems = state.inventoryItems.filter((item) => item.assetId !== assetId);
+      state.links = state.links.filter((link) => link.assetId !== assetId && link.relatedAssetId !== assetId);
+      state.acceptances = state.acceptances.filter((acceptance) => acceptance.assetId !== assetId);
+      state.events = state.events.filter((event) => event.assetId !== assetId);
+      state.assets = state.assets.filter((asset) => asset.id !== assetId);
+    },
     async lockCategory(categoryId) {
       return state.categories.find((category) => category.id === categoryId) ?? null;
     },

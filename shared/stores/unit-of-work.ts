@@ -76,6 +76,8 @@ export type Unit = {
   assignLabel(code: string, target: { type: "asset"; id: string }): Promise<void>;
   /** Solta a etiqueta do alvo: volta a ficar livre (a correção que troca a etiqueta de um equipamento). */
   releaseLabel(code: string): Promise<void>;
+  /** Apaga de vez o equipamento e tudo que é dele (só para cadastro errado ou de teste: features/delete-asset). */
+  purgeAsset(assetId: string): Promise<void>;
   /** Lê a categoria e trava a linha: dois lotes da mesma categoria não tiram a mesma faixa de códigos. */
   lockCategory(categoryId: string): Promise<CategoryRow | null>;
   /** Todos os códigos que começam pelo prefixo (em qualquer setor: o código é único no portal). */
@@ -238,6 +240,14 @@ function unitFor(tx: Transaction): Unit {
     },
     async releaseLabel(code) {
       await tx.update(labels).set({ targetType: null, targetId: null, assignedAt: null }).where(eq(labels.code, code));
+    },
+    async purgeAsset(assetId) {
+      await tx.delete(assetTickets).where(eq(assetTickets.assetId, assetId));
+      await tx.delete(inventoryItems).where(eq(inventoryItems.assetId, assetId));
+      await tx.delete(assetLinks).where(or(eq(assetLinks.assetId, assetId), eq(assetLinks.relatedAssetId, assetId)));
+      await tx.delete(responsibilityAcceptances).where(eq(responsibilityAcceptances.assetId, assetId));
+      await tx.delete(assetEvents).where(eq(assetEvents.assetId, assetId));
+      await tx.delete(assets).where(eq(assets.id, assetId));
     },
     async lockCategory(categoryId) {
       const [row] = await tx.select().from(assetCategories).where(eq(assetCategories.id, categoryId)).limit(1).for("update");

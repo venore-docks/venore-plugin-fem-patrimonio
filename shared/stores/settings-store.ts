@@ -17,10 +17,15 @@ export async function readBadgeSettings(): Promise<BadgeSettings> {
   };
 }
 
-/** A logo da marca do portal entra na etiqueta impressa (sem linha: sim). */
-export async function readLabelLogo(): Promise<boolean> {
-  const [row] = await db.select({ labelLogo: displaySettings.labelLogo }).from(displaySettings).where(eq(displaySettings.id, ROW_ID)).limit(1);
-  return row?.labelLogo ?? true;
+/** A etiqueta impressa leva logo (sem linha: sim) e qual imagem enviada (sem imagem: a da marca do portal). */
+export async function readLabelLogo(): Promise<{ enabled: boolean; mediaId: string | null }> {
+  const [row] = await db.select({ labelLogo: displaySettings.labelLogo, mediaId: displaySettings.labelLogoMediaId }).from(displaySettings).where(eq(displaySettings.id, ROW_ID)).limit(1);
+  return { enabled: row?.labelLogo ?? true, mediaId: row?.mediaId ?? null };
+}
+
+export async function writeLabelLogoMedia(mediaId: string | null): Promise<void> {
+  const values = { id: ROW_ID, labelLogoMediaId: mediaId, updatedAt: new Date() };
+  await db.insert(displaySettings).values(values).onConflictDoUpdate({ target: displaySettings.id, set: { labelLogoMediaId: mediaId, updatedAt: values.updatedAt } });
 }
 
 export async function writeLabelLogo(labelLogo: boolean): Promise<void> {
