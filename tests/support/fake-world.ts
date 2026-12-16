@@ -5,6 +5,10 @@ import { sectorAccessFor, type Access, type SectorAccess } from "../../shared/se
 import type { AssetRecord, AssetRow, EventRow, SectorEvent } from "../../shared/stores/asset-store";
 import { placeKey, placeLabel } from "../../shared/rules/places";
 import type { CategoryRow } from "../../shared/stores/catalog-store";
+import type { InventoryItemRow, InventoryRow } from "../../shared/stores/inventory-store";
+import type { AssetLinkRow } from "../../shared/stores/link-store";
+import type { SupplierRow } from "../../shared/stores/supplier-store";
+import type { AssetTicketRow } from "../../shared/stores/ticket-store";
 import type { LabelRow, SectorLabel } from "../../shared/stores/label-store";
 import type { AreaRow, LocationPlace, LocationRow, MergeRow, UnitRow } from "../../shared/stores/place-store";
 import type { MemberRow, MemberValues, SectorRow } from "../../shared/stores/sector-store";
@@ -40,6 +44,11 @@ type State = {
   teams: TeamRow[];
   teamMembers: TeamMemberRow[];
   acceptances: AcceptanceRow[];
+  suppliers: SupplierRow[];
+  links: AssetLinkRow[];
+  inventories: InventoryRow[];
+  inventoryItems: InventoryItemRow[];
+  assetTickets: AssetTicketRow[];
   sequence: number;
 };
 
@@ -62,6 +71,11 @@ export function createWorld() {
     teams: [],
     teamMembers: [],
     acceptances: [],
+    suppliers: [],
+    links: [],
+    inventories: [],
+    inventoryItems: [],
+    assetTickets: [],
     sequence: 0,
   };
   let clock = Date.parse("2026-12-01T12:00:00Z");
@@ -206,6 +220,94 @@ export function createWorld() {
     async activeTeamWithKey(nameKey, exceptId) {
       return state.teams.find((team) => team.active && team.nameKey === nameKey && team.id !== exceptId) ?? null;
     },
+    async findSupplier(supplierId) {
+      return state.suppliers.find((supplier) => supplier.id === supplierId) ?? null;
+    },
+    async insertSupplier(values) {
+      const row: SupplierRow = { id: nextId("supplier"), ...values, active: true, createdAt: tick() };
+      state.suppliers.push(row);
+      return row;
+    },
+    async updateSupplier(supplierId, values) {
+      state.suppliers = state.suppliers.map((supplier) => (supplier.id === supplierId ? { ...supplier, ...values } : supplier));
+    },
+    async activeSupplierWithKey(nameKey, exceptId) {
+      return state.suppliers.find((supplier) => supplier.active && supplier.nameKey === nameKey && supplier.id !== exceptId) ?? null;
+    },
+    async activeLinksOf(assetId) {
+      return state.links.filter((link) => !link.removedAt && (link.assetId === assetId || link.relatedAssetId === assetId));
+    },
+    async findAssetLink(linkId) {
+      return state.links.find((link) => link.id === linkId) ?? null;
+    },
+    async insertAssetLink(values) {
+      const row: AssetLinkRow = {
+        id: nextId("link"),
+        assetId: values.assetId,
+        relatedAssetId: values.relatedAssetId,
+        kind: values.kind,
+        note: values.note,
+        createdByEmail: values.actor.email,
+        createdByName: values.actor.name,
+        createdAt: tick(),
+        removedAt: null,
+        removedByName: null,
+      };
+      state.links.push(row);
+      return row;
+    },
+    async removeAssetLink(linkId, values) {
+      state.links = state.links.map((link) => (link.id === linkId ? { ...link, ...values } : link));
+    },
+    async lockInventory(inventoryId) {
+      return state.inventories.find((inventory) => inventory.id === inventoryId) ?? null;
+    },
+    async openInventoryAt(sectorId, locationId) {
+      return state.inventories.find((inventory) => inventory.sectorId === sectorId && inventory.locationId === locationId && !inventory.closedAt) ?? null;
+    },
+    async listAssetsAt(sectorId, locationId) {
+      return state.assets.filter((asset) => asset.sectorId === sectorId && asset.locationId === locationId);
+    },
+    async insertInventory(values) {
+      const row: InventoryRow = {
+        id: nextId("inventory"),
+        sectorId: values.sectorId,
+        locationId: values.locationId,
+        locationName: values.locationName,
+        startedByEmail: values.actor.email,
+        startedByName: values.actor.name,
+        startedAt: values.startedAt,
+        closedAt: null,
+        closedByName: null,
+      };
+      state.inventories.push(row);
+      return row;
+    },
+    async insertInventoryItems(rows) {
+      for (const row of rows) state.inventoryItems.push({ fromLocationName: null, foundAt: null, foundByName: null, ...row });
+    },
+    async findInventoryItem(inventoryId, assetId) {
+      return state.inventoryItems.find((item) => item.inventoryId === inventoryId && item.assetId === assetId) ?? null;
+    },
+    async markInventoryItem(inventoryId, assetId, values) {
+      state.inventoryItems = state.inventoryItems.map((item) => (item.inventoryId === inventoryId && item.assetId === assetId ? { ...item, ...values } : item));
+    },
+    async closeInventory(inventoryId, values) {
+      state.inventories = state.inventories.map((inventory) => (inventory.id === inventoryId ? { ...inventory, ...values } : inventory));
+    },
+    async insertAssetTicket(values) {
+      if (state.assetTickets.some((row) => row.assetId === values.assetId && row.ticketId === values.ticketId)) return;
+      state.assetTickets.push({
+        id: nextId("asset-ticket"),
+        assetId: values.assetId,
+        ticketId: values.ticketId,
+        ticketNumber: values.ticketNumber,
+        ticketTitle: values.ticketTitle,
+        openedByEmail: values.opener.email,
+        openedByName: values.opener.name,
+        createdAt: tick(),
+      });
+    },
     async insertAcceptance(values) {
       state.acceptances.push({ id: nextId("acceptance"), assetId: values.assetId, email: values.person.email, name: values.person.name, termText: values.termText, acceptedAt: values.acceptedAt });
     },
@@ -214,7 +316,19 @@ export function createWorld() {
     },
     async insertAsset(values) {
       const now = tick();
-      const row: AssetRow = { id: nextId("asset"), legacyTag: null, responsibleSince: null, ...values, loanedTo: null, loanDueOn: null, createdAt: now, updatedAt: now };
+      const row: AssetRow = {
+        id: nextId("asset"),
+        legacyTag: null,
+        responsibleSince: null,
+        maintenanceDueOn: null,
+        maintenanceSupplierId: null,
+        maintenanceNote: "",
+        ...values,
+        loanedTo: null,
+        loanDueOn: null,
+        createdAt: now,
+        updatedAt: now,
+      };
       state.assets.push(row);
       return row;
     },
@@ -305,6 +419,8 @@ export function createWorld() {
       categoryFields: category?.customFields ?? [],
       locationName: location ? place(location).label : "?",
       teamName: state.teams.find((team) => team.id === asset.teamId)?.name ?? null,
+      purchaseSupplierName: state.suppliers.find((supplier) => supplier.id === asset.purchaseSupplierId)?.name ?? null,
+      maintenanceSupplierName: state.suppliers.find((supplier) => supplier.id === asset.maintenanceSupplierId)?.name ?? null,
     };
   };
   const stockRecord = (item: StockItemRow): StockItemRecord => ({ ...item, locationName: labelOf(item.locationId) });
@@ -431,6 +547,35 @@ export function createWorld() {
     },
     get teams() {
       return state.teams;
+    },
+    /** Fornecedor ou assistência ativo da instituição. */
+    addSupplier(name: string, active = true): SupplierRow {
+      const row: SupplierRow = { id: nextId("supplier"), name, nameKey: name.toLowerCase(), contact: "", active, createdAt: tick() };
+      state.suppliers.push(row);
+      return row;
+    },
+    get suppliers() {
+      return state.suppliers;
+    },
+    get links() {
+      return state.links;
+    },
+    get inventoryItems() {
+      return state.inventoryItems;
+    },
+    get assetTickets() {
+      return state.assetTickets;
+    },
+    listSuppliers: async () => [...state.suppliers].sort((a, b) => a.name.localeCompare(b.name)),
+    listActiveLinks: async (assetId: string) => state.links.filter((link) => !link.removedAt && (link.assetId === assetId || link.relatedAssetId === assetId)),
+    listInventories: async (sectorId: string, limit: number) => state.inventories.filter((inventory) => inventory.sectorId === sectorId).slice(0, limit),
+    findInventory: async (inventoryId: string) => state.inventories.find((inventory) => inventory.id === inventoryId) ?? null,
+    listInventoryItems: async (inventoryIds: string[]) => state.inventoryItems.filter((item) => inventoryIds.includes(item.inventoryId)),
+    listAssetTickets: async (assetId: string) => state.assetTickets.filter((row) => row.assetId === assetId).reverse(),
+    listTicketLinks: async (ticketId: number) => state.assetTickets.filter((row) => row.ticketId === ticketId),
+    findAssetByNumber: async (assetNumber: string) => {
+      const found = state.assets.find((asset) => asset.assetNumber === assetNumber);
+      return found ? { id: found.id, sectorId: found.sectorId } : null;
     },
     get acceptances() {
       return state.acceptances;

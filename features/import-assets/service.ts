@@ -9,6 +9,7 @@ import type { SectorAccess } from "../../shared/sector-access";
 import { listAssetKeys } from "../../shared/stores/asset-store";
 import { listCategories } from "../../shared/stores/catalog-store";
 import { listLocationPlaces } from "../../shared/stores/place-store";
+import { listSuppliers } from "../../shared/stores/supplier-store";
 import { listTeams } from "../../shared/stores/team-store";
 import { inTransaction } from "../../shared/stores/unit-of-work";
 
@@ -31,13 +32,14 @@ async function plan(access: SectorAccess, input: ImportInput, findPerson: FindPe
   if (!table.success) return table;
   const { rows, headers } = tableToRows(table.data);
   if (rows.length === 0) return failure("VALIDATION", "A planilha não tem linhas preenchidas.");
-  const [categories, locations, teams, keys] = await Promise.all([listCategories(access.sector.id), listLocationPlaces(), listTeams(), listAssetKeys()]);
+  const [categories, locations, teams, keys, suppliers] = await Promise.all([listCategories(access.sector.id), listLocationPlaces(), listTeams(), listAssetKeys(), listSuppliers()]);
   const people = new Map(await Promise.all(importEmails(rows).map(async (email) => [email, await findPerson(email)] as const)));
   return ok(
     planImport(headers, rows, {
       categories: categories.filter((row) => row.active).map((row) => ({ id: row.id, name: row.name, tracksLampHours: row.tracksLampHours, customFields: normalizeCustomDefs(row.customFields) })),
       locations: locations.filter((place) => place.active).map((place) => ({ id: place.id, name: place.name, label: place.label })),
       teams: teams.filter((team) => team.active).map((team) => ({ id: team.id, name: team.name })),
+      suppliers: suppliers.filter((supplier) => supplier.active).map((supplier) => ({ id: supplier.id, name: supplier.name })),
       takenNumbers: new Set(keys.map((key) => key.assetNumber)),
       takenLegacyTags: new Set(keys.flatMap((key) => (key.legacyTag ? [key.legacyTag] : []))),
       people,

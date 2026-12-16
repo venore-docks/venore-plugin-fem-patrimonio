@@ -1,5 +1,40 @@
 # Changelog
 
+## v0.5.0
+
+Infraestrutura tecnológica, fase 3: manutenção com retorno previsto, compra, vínculos, conferência de local e
+chamados do Colabora.
+
+- **Manutenção com retorno previsto**: ao mudar a situação para "Em manutenção" ou "Aguardando peça", a pessoa
+  informa o retorno previsto, a assistência e o que se aguarda (todos opcionais). Ficam na ficha e no histórico; o
+  retorno vencido entra em **Pedem atenção**. "Atualizar manutenção" corrige esses dados sem mudar a situação
+  (registro de correção). Sair da manutenção, pela situação ou por uma intervenção, limpa os dados; o estorno os
+  devolve.
+- **Fornecedores e assistências** (`/patrimonio/fornecedores`): lista única da instituição, cuidada por quem
+  administra os locais ou algum setor. Não se apagam (são desativados).
+- **Dados de compra**: fornecedor e número da nota fiscal no cadastro, na ficha, no histórico e na planilha de
+  importação (colunas "Fornecedor" e "Nota fiscal"; o fornecedor é achado pelo nome, nunca criado).
+- **Vínculos entre equipamentos** do mesmo setor: "faz parte de" (o monitor de uma estação) e "usado junto com".
+  Um equipamento faz parte de um só; não há ciclo. O vínculo não se apaga: é desfeito e fica com quem desfez.
+- **Conferência de local** (`/patrimonio/:setor/conferencia`): escolhe o local, lê as etiquetas (câmera, código ou
+  marcando na lista) e vê o que falta, o que foi encontrado e o que está **fora do lugar**. A conferência não muda
+  equipamento nenhum; "Trazer para este local" é a mudança de local de sempre, com registro no histórico.
+  Encerrada, vira relatório e não muda mais. Uma conferência aberta por local em cada setor.
+- **Chamados do Colabora** (novo recurso do setor, "Chamados (Colabora)"): quem abre um chamado no Colabora, num
+  setor de lá que pede o equipamento, lê o QR da etiqueta (ou digita o código, a etiqueta antiga ou o número de
+  patrimônio) e o equipamento entra no chamado. Do equipamento sai só o que o identifica (número, nome, local,
+  setor). A ficha ganha a seção **Chamados**, com o estado atual e o link dos que a pessoa pode abrir no Colabora.
+  O barrel passa a exportar `findTicketAsset`, `getTicketAssets`, `linkTicketAssets`, `listTicketAssets`,
+  `TicketAssetScanner`, `TICKET_ASSET_READ_EVENT` e `MAX_TICKET_ASSETS`. Precisa do Colabora com o bloco
+  "Equipamento" (versão seguinte à 1.51.0).
+- Banco: migration `0005_fase3`, só com inclusões. Tabelas `suppliers`, `asset_links`, `inventories`,
+  `inventory_items` e `asset_tickets`; em `assets`: `purchase_supplier_id`, `invoice_number`,
+  `maintenance_due_on`, `maintenance_supplier_id` e `maintenance_note`. Os dados existentes não mudam.
+- Endereço `fornecedores` passa a ser reservado (não pode ser endereço de setor).
+- **Não entrou: anexos** (nota fiscal, laudo, foto). O armazenamento de arquivos do core só libera um arquivo
+  restrito por permissão do RBAC, e o acesso do Patrimônio é por setor: do jeito que está, um arquivo de um setor
+  poderia ser aberto por gente de outro. Fica para quando o core der um caminho (link assinado ou regra do plugin).
+
 ## v0.4.0
 
 Infraestrutura tecnológica, fase 2: campos por categoria, responsável e importação por planilha.

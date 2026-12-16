@@ -4,7 +4,7 @@
 // de que precisa; dentro do setor, o administrador pode tudo e cada agente recebe as liberações que o administrador
 // marcar. O que a pessoa pode fazer = recurso ligado no setor E (ser administrador OU ter a liberação).
 
-export const SECTOR_FEATURES = ["assets", "maintenance", "loans", "lamp_hours", "responsibility_term", "stock", "labels", "costs"] as const;
+export const SECTOR_FEATURES = ["assets", "maintenance", "loans", "lamp_hours", "responsibility_term", "tickets", "stock", "labels", "costs"] as const;
 export type SectorFeature = (typeof SECTOR_FEATURES)[number];
 
 export const FEATURE_INFO: Record<SectorFeature, { label: string; description: string; requires?: SectorFeature }> = {
@@ -15,6 +15,11 @@ export const FEATURE_INFO: Record<SectorFeature, { label: string; description: s
   responsibility_term: {
     label: "Termo de responsabilidade",
     description: "O responsável por um equipamento confirma, em Meus equipamentos, que o recebeu e responde por ele.",
+    requires: "assets",
+  },
+  tickets: {
+    label: "Chamados (Colabora)",
+    description: "Quem abre um chamado no Colabora pode ler a etiqueta de um equipamento deste setor e incluí-lo no chamado. A ficha mostra os chamados do equipamento.",
     requires: "assets",
   },
   stock: { label: "Estoque", description: "Itens contados por quantidade (materiais, suprimentos, livros): entradas, saídas, ajustes e estoque mínimo." },

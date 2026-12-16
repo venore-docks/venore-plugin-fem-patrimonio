@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db, type OperationResult } from "@venore/plugin-sdk";
 import {
   assetCategories,
@@ -10,19 +10,27 @@ import {
   locationAreas,
   locationMerges,
   locations,
+  assetLinks,
+  assetTickets,
+  inventories,
+  inventoryItems,
   responsibilityAcceptances,
   stockItems,
   stockMovements,
+  suppliers,
   teams,
   units,
 } from "../../database/schema";
-import type { AssetEventData, AssetEventType, AssetFields, AssetPatch, AssetStatus, Person, StockItemFields, StockPlan } from "../../contracts/types";
+import type { AssetEventData, AssetEventType, AssetFields, AssetLinkKind, AssetPatch, AssetStatus, Person, StockItemFields, StockPlan } from "../../contracts/types";
 import { failure } from "../results";
 import type { AssetRow, EventRow } from "./asset-store";
 import type { CategoryRow } from "./catalog-store";
+import type { InventoryItemRow, InventoryRow } from "./inventory-store";
+import type { AssetLinkRow } from "./link-store";
 import { locationLabelSql, type AreaRow, type LocationRow, type MergeRow, type UnitRow } from "./place-store";
 import type { SectorLabel } from "./label-store";
 import type { StockItemRow, StockMovementRow } from "./stock-store";
+import type { SupplierRow } from "./supplier-store";
 import type { TeamRow } from "./team-store";
 
 // Toda escrita de equipamento e de etiqueta acontece aqui, dentro de UMA transação. O service recebe uma `Unit` (as
@@ -112,8 +120,35 @@ export type Unit = {
   insertTeam(values: PlaceValues): Promise<TeamRow>;
   updateTeam(teamId: string, values: PlaceValues & { active: boolean }): Promise<void>;
   activeTeamWithKey(nameKey: string, exceptId: string | null): Promise<TeamRow | null>;
+
+  // Fornecedores e assistências
+  findSupplier(supplierId: string): Promise<SupplierRow | null>;
+  insertSupplier(values: PlaceValues & { contact: string }): Promise<SupplierRow>;
+  updateSupplier(supplierId: string, values: PlaceValues & { contact: string; active: boolean }): Promise<void>;
+  activeSupplierWithKey(nameKey: string, exceptId: string | null): Promise<SupplierRow | null>;
   /** `acceptedAt` vem do mesmo relógio de `assets.responsible_since` (o do servidor), para os dois se compararem. */
   insertAcceptance(values: { assetId: string; person: Person; termText: string; acceptedAt: Date }): Promise<void>;
+
+  // Vínculos entre equipamentos
+  /** Vínculos ativos em que o equipamento aparece, de um lado ou do outro. */
+  activeLinksOf(assetId: string): Promise<AssetLinkRow[]>;
+  findAssetLink(linkId: string): Promise<AssetLinkRow | null>;
+  insertAssetLink(values: { assetId: string; relatedAssetId: string; kind: AssetLinkKind; note: string; actor: Person }): Promise<AssetLinkRow>;
+  removeAssetLink(linkId: string, values: { removedAt: Date; removedByName: string }): Promise<void>;
+
+  // Conferência de local
+  lockInventory(inventoryId: string): Promise<InventoryRow | null>;
+  openInventoryAt(sectorId: string, locationId: string): Promise<InventoryRow | null>;
+  /** Equipamentos do setor cadastrados no local. */
+  listAssetsAt(sectorId: string, locationId: string): Promise<AssetRow[]>;
+  insertInventory(values: { sectorId: string; locationId: string; locationName: string; actor: Person; startedAt: Date }): Promise<InventoryRow>;
+  insertInventoryItems(rows: { inventoryId: string; assetId: string; expected: boolean; fromLocationName?: string | null; foundAt?: Date | null; foundByName?: string | null }[]): Promise<void>;
+  findInventoryItem(inventoryId: string, assetId: string): Promise<InventoryItemRow | null>;
+  markInventoryItem(inventoryId: string, assetId: string, values: { foundAt: Date | null; foundByName: string | null }): Promise<void>;
+  closeInventory(inventoryId: string, values: { closedAt: Date; closedByName: string }): Promise<void>;
+
+  /** Liga o equipamento a um chamado do Colabora. Repetir o mesmo par não cria outra linha. */
+  insertAssetTicket(values: { assetId: string; ticketId: number; ticketNumber: string; ticketTitle: string; opener: Person }): Promise<void>;
 };
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -397,6 +432,96 @@ function unitFor(tx: Transaction): Unit {
         .where(and(eq(teams.nameKey, nameKey), eq(teams.active, true), exceptId ? ne(teams.id, exceptId) : undefined))
         .limit(1);
       return row ?? null;
+    },
+    async findSupplier(supplierId) {
+      const [row] = await tx.select().from(suppliers).where(eq(suppliers.id, supplierId)).limit(1);
+      return row ?? null;
+    },
+    async insertSupplier(values) {
+      const [row] = await tx.insert(suppliers).values(values).returning();
+      return row;
+    },
+    async updateSupplier(supplierId, values) {
+      await tx.update(suppliers).set(values).where(eq(suppliers.id, supplierId));
+    },
+    async activeSupplierWithKey(nameKey, exceptId) {
+      const [row] = await tx
+        .select()
+        .from(suppliers)
+        .where(and(eq(suppliers.nameKey, nameKey), eq(suppliers.active, true), exceptId ? ne(suppliers.id, exceptId) : undefined))
+        .limit(1);
+      return row ?? null;
+    },
+    async activeLinksOf(assetId) {
+      return tx
+        .select()
+        .from(assetLinks)
+        .where(and(isNull(assetLinks.removedAt), or(eq(assetLinks.assetId, assetId), eq(assetLinks.relatedAssetId, assetId))));
+    },
+    async findAssetLink(linkId) {
+      const [row] = await tx.select().from(assetLinks).where(eq(assetLinks.id, linkId)).limit(1).for("update");
+      return row ?? null;
+    },
+    async insertAssetLink(values) {
+      const [row] = await tx
+        .insert(assetLinks)
+        .values({ assetId: values.assetId, relatedAssetId: values.relatedAssetId, kind: values.kind, note: values.note, createdByEmail: values.actor.email, createdByName: values.actor.name })
+        .returning();
+      return row;
+    },
+    async removeAssetLink(linkId, values) {
+      await tx.update(assetLinks).set(values).where(eq(assetLinks.id, linkId));
+    },
+    async lockInventory(inventoryId) {
+      const [row] = await tx.select().from(inventories).where(eq(inventories.id, inventoryId)).limit(1).for("update");
+      return row ?? null;
+    },
+    async openInventoryAt(sectorId, locationId) {
+      const [row] = await tx
+        .select()
+        .from(inventories)
+        .where(and(eq(inventories.sectorId, sectorId), eq(inventories.locationId, locationId), isNull(inventories.closedAt)))
+        .limit(1);
+      return row ?? null;
+    },
+    async listAssetsAt(sectorId, locationId) {
+      return tx
+        .select()
+        .from(assets)
+        .where(and(eq(assets.sectorId, sectorId), eq(assets.locationId, locationId)));
+    },
+    async insertInventory(values) {
+      const [row] = await tx
+        .insert(inventories)
+        .values({ sectorId: values.sectorId, locationId: values.locationId, locationName: values.locationName, startedByEmail: values.actor.email, startedByName: values.actor.name, startedAt: values.startedAt })
+        .returning();
+      return row;
+    },
+    async insertInventoryItems(rows) {
+      if (rows.length > 0) await tx.insert(inventoryItems).values(rows);
+    },
+    async findInventoryItem(inventoryId, assetId) {
+      const [row] = await tx
+        .select()
+        .from(inventoryItems)
+        .where(and(eq(inventoryItems.inventoryId, inventoryId), eq(inventoryItems.assetId, assetId)))
+        .limit(1);
+      return row ?? null;
+    },
+    async markInventoryItem(inventoryId, assetId, values) {
+      await tx
+        .update(inventoryItems)
+        .set(values)
+        .where(and(eq(inventoryItems.inventoryId, inventoryId), eq(inventoryItems.assetId, assetId)));
+    },
+    async closeInventory(inventoryId, values) {
+      await tx.update(inventories).set(values).where(eq(inventories.id, inventoryId));
+    },
+    async insertAssetTicket(values) {
+      await tx
+        .insert(assetTickets)
+        .values({ assetId: values.assetId, ticketId: values.ticketId, ticketNumber: values.ticketNumber, ticketTitle: values.ticketTitle, openedByEmail: values.opener.email, openedByName: values.opener.name })
+        .onConflictDoNothing();
     },
     async insertAcceptance(values) {
       await tx.insert(responsibilityAcceptances).values({ assetId: values.assetId, email: values.person.email, name: values.person.name, termText: values.termText, acceptedAt: values.acceptedAt });

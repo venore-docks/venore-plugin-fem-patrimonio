@@ -39,6 +39,9 @@ vi.mock("../shared/stores/catalog-store", () => ({
 vi.mock("../shared/stores/place-store", () => ({
   listLocationPlaces: () => world().listLocationPlaces(),
 }));
+vi.mock("../shared/stores/supplier-store", () => ({
+  listSuppliers: () => world().listSuppliers(),
+}));
 vi.mock("../shared/stores/team-store", () => ({
   listTeams: () => world().listTeams(),
   listTeamMembers: () => world().listTeamMembers(),

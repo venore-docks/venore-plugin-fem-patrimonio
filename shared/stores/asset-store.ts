@@ -1,7 +1,8 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNull, or } from "drizzle-orm";
 import { db } from "@venore/plugin-sdk";
-import { assetCategories, assetEvents, assets, locationAreas, locations, teams, units } from "../../database/schema";
+import { alias } from "drizzle-orm/pg-core";
+import { assetCategories, assetEvents, assets, locationAreas, locations, suppliers, teams, units } from "../../database/schema";
 import { locationLabelSql } from "./place-store";
 
 // Leituras de equipamentos e histórico (schema `patrimonio`), sempre de UM setor. As escritas ficam em
@@ -11,7 +12,19 @@ export type AssetRow = typeof assets.$inferSelect;
 export type EventRow = typeof assetEvents.$inferSelect;
 
 /** O equipamento com os nomes da categoria, do local ("Unidade · Bloco · Sala") e da equipe, e os campos a mais da categoria. */
-export type AssetRecord = AssetRow & { categoryName: string; tracksLampHours: boolean; locationName: string; teamName: string | null; categoryFields: unknown };
+export type AssetRecord = AssetRow & {
+  categoryName: string;
+  tracksLampHours: boolean;
+  locationName: string;
+  teamName: string | null;
+  categoryFields: unknown;
+  /** Fornecedor da compra e assistência da manutenção em aberto. */
+  purchaseSupplierName: string | null;
+  maintenanceSupplierName: string | null;
+};
+
+const purchaseSuppliers = alias(suppliers, "purchase_suppliers");
+const maintenanceSuppliers = alias(suppliers, "maintenance_suppliers");
 
 const recordColumns = {
   asset: assets,
@@ -20,10 +33,14 @@ const recordColumns = {
   categoryFields: assetCategories.customFields,
   locationName: locationLabelSql,
   teamName: teams.name,
+  purchaseSupplierName: purchaseSuppliers.name,
+  maintenanceSupplierName: maintenanceSuppliers.name,
 };
 
-function toRecord(row: { asset: AssetRow; categoryName: string; tracksLampHours: boolean; categoryFields: unknown; locationName: string; teamName: string | null }): AssetRecord {
-  return { ...row.asset, categoryName: row.categoryName, tracksLampHours: row.tracksLampHours, categoryFields: row.categoryFields, locationName: row.locationName, teamName: row.teamName };
+type RecordRow = Omit<AssetRecord, keyof AssetRow> & { asset: AssetRow };
+
+function toRecord({ asset, ...names }: RecordRow): AssetRecord {
+  return { ...asset, ...names };
 }
 
 function assetRecords() {
@@ -34,7 +51,9 @@ function assetRecords() {
     .innerJoin(locations, eq(assets.locationId, locations.id))
     .leftJoin(units, eq(locations.unitId, units.id))
     .leftJoin(locationAreas, eq(locations.areaId, locationAreas.id))
-    .leftJoin(teams, eq(assets.teamId, teams.id));
+    .leftJoin(teams, eq(assets.teamId, teams.id))
+    .leftJoin(purchaseSuppliers, eq(assets.purchaseSupplierId, purchaseSuppliers.id))
+    .leftJoin(maintenanceSuppliers, eq(assets.maintenanceSupplierId, maintenanceSuppliers.id));
 }
 
 export async function listAssetRecords(sectorId: string): Promise<AssetRecord[]> {
@@ -70,6 +89,12 @@ export async function findAssetSectorId(assetId: string): Promise<string | null>
 /** O equipamento com esta etiqueta patrimonial antiga (já normalizada), de qualquer setor. */
 export async function findAssetByLegacyTag(tag: string): Promise<{ id: string; sectorId: string } | null> {
   const [row] = await db.select({ id: assets.id, sectorId: assets.sectorId }).from(assets).where(eq(assets.legacyTag, tag)).limit(1);
+  return row ?? null;
+}
+
+/** O equipamento com este número de patrimônio (em maiúsculas), de qualquer setor. */
+export async function findAssetByNumber(assetNumber: string): Promise<{ id: string; sectorId: string } | null> {
+  const [row] = await db.select({ id: assets.id, sectorId: assets.sectorId }).from(assets).where(eq(assets.assetNumber, assetNumber)).limit(1);
   return row ?? null;
 }
 

@@ -3,13 +3,45 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Button, Input } from "@venore/plugin-sdk/ui";
-import { ASSET_STATUSES, STATUS_LABEL, type AssetStatus, type LocationOption } from "../../contracts/types";
+import { ASSET_STATUSES, STATUS_LABEL, type AssetStatus, type LocationOption, type SupplierOption } from "../../contracts/types";
 import { editAssetHref } from "../../shared/links";
-import { changeAssetStatusAction, lendAssetAction, moveAssetAction, returnAssetAction } from "../actions";
+import { changeAssetStatusAction, lendAssetAction, moveAssetAction, returnAssetAction, updateMaintenanceAction } from "../actions";
 import { FIELD_CLASS, Field } from "./fields";
 import { useRun } from "./use-run";
 
-type Panel = "move" | "status" | "lend" | "return" | null;
+type Panel = "move" | "status" | "lend" | "return" | "maintenance" | null;
+
+const isMaintenance = (status: string) => status === "maintenance" || status === "waiting_part";
+
+type Maintenance = { dueOn: string | null; supplierId: string | null; note: string };
+
+/** Retorno previsto, assistência e o que se aguarda: ao entrar em manutenção e ao corrigir a manutenção em aberto. */
+function MaintenanceFields({ suppliers, current }: { suppliers: SupplierOption[]; current?: Maintenance | null }) {
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Retorno previsto" optional hint="Passou do dia, o equipamento entra em Pedem atenção.">
+          <Input type="date" name="maintenanceDueOn" defaultValue={current?.dueOn ?? ""} />
+        </Field>
+        <Field label="Assistência ou fornecedor" optional>
+          <select name="maintenanceSupplierId" defaultValue={current?.supplierId ?? ""} className={FIELD_CLASS}>
+            <option value="">Nenhum (conserto interno)</option>
+            {suppliers
+              .filter((supplier) => supplier.active || supplier.id === current?.supplierId)
+              .map((supplier) => (
+                <option key={supplier.id} value={supplier.id}>
+                  {supplier.name}
+                </option>
+              ))}
+          </select>
+        </Field>
+      </div>
+      <Field label="O que se aguarda" optional>
+        <Input name="maintenanceNote" defaultValue={current?.note ?? ""} placeholder="Ex.: placa-mãe encomendada; orçamento" maxLength={200} />
+      </Field>
+    </>
+  );
+}
 
 type Props = {
   sector: string;
@@ -19,6 +51,9 @@ type Props = {
   /** Com quem está emprestado; null = não está. */
   loanedTo: string | null;
   locations: LocationOption[];
+  suppliers: SupplierOption[];
+  /** Manutenção em aberto (só em "em manutenção" ou "aguardando peça"). */
+  maintenance: Maintenance | null;
   canMove: boolean;
   canEdit: boolean;
   canLend: boolean;
@@ -28,7 +63,7 @@ const text = (form: FormData, name: string) => String(form.get(name) ?? "");
 
 // Ações secundárias da ficha, recolhidas ("Mais ações"). Local, situação, empréstimo e devolução gravam direto, com
 // "Desfazer" no aviso.
-export function AssetMoreActions({ sector, assetId, locationId, status, loanedTo, locations, canMove, canEdit, canLend }: Props) {
+export function AssetMoreActions({ sector, assetId, locationId, status, loanedTo, locations, suppliers, maintenance, canMove, canEdit, canLend }: Props) {
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   const [nextStatus, setNextStatus] = useState("");
@@ -47,7 +82,8 @@ export function AssetMoreActions({ sector, assetId, locationId, status, loanedTo
   function changeStatus(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    run(() => changeAssetStatusAction({ assetId, status: nextStatus, reason: text(form, "reason") }), {
+    const details = isMaintenance(nextStatus) ? { maintenanceDueOn: text(form, "maintenanceDueOn"), maintenanceSupplierId: text(form, "maintenanceSupplierId"), maintenanceNote: text(form, "maintenanceNote") } : {};
+    run(() => changeAssetStatusAction({ assetId, status: nextStatus, reason: text(form, "reason"), ...details }), {
       message: nextStatus === "retired" ? "Baixa registrada." : "Situação registrada.",
       undoEventId: (data) => data.eventId,
       onDone: () => {
@@ -55,6 +91,12 @@ export function AssetMoreActions({ sector, assetId, locationId, status, loanedTo
         setNextStatus("");
       },
     });
+  }
+
+  function saveMaintenance(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    run(() => updateMaintenanceAction({ assetId, dueOn: text(form, "maintenanceDueOn"), supplierId: text(form, "maintenanceSupplierId"), note: text(form, "maintenanceNote") }), { message: "Manutenção atualizada.", onDone: close });
   }
 
   function lend(event: React.FormEvent<HTMLFormElement>) {
@@ -97,6 +139,11 @@ export function AssetMoreActions({ sector, assetId, locationId, status, loanedTo
             <Button type="button" variant="outline" size="sm" onClick={() => toggle("status")} aria-expanded={panel === "status"}>
               Mudar situação
             </Button>
+            {isMaintenance(status) && (
+              <Button type="button" variant="outline" size="sm" onClick={() => toggle("maintenance")} aria-expanded={panel === "maintenance"}>
+                Atualizar manutenção
+              </Button>
+            )}
           </>
         )}
         {canEdit && (
@@ -168,6 +215,18 @@ export function AssetMoreActions({ sector, assetId, locationId, status, loanedTo
         </form>
       )}
 
+      {panel === "maintenance" && (
+        <form onSubmit={saveMaintenance} className="mt-4 space-y-4">
+          <MaintenanceFields suppliers={suppliers} current={maintenance} />
+          <div className="flex flex-wrap items-center gap-4">
+            <Button type="submit" size="sm" disabled={busy}>
+              Salvar
+            </Button>
+            {cancel}
+          </div>
+        </form>
+      )}
+
       {panel === "status" && (
         <form onSubmit={changeStatus} className="mt-4 space-y-4">
           <Field label="Nova situação">
@@ -183,6 +242,7 @@ export function AssetMoreActions({ sector, assetId, locationId, status, loanedTo
           <Field label="Motivo" optional={nextStatus !== "retired"} hint={nextStatus === "retired" ? "O equipamento sai da lista do dia a dia e continua consultável em Baixados." : undefined}>
             <Input name="reason" placeholder={nextStatus === "retired" ? "Ex.: sem conserto; laudo de 12/2026" : "Ex.: aguardando avaliação"} maxLength={200} required={nextStatus === "retired"} />
           </Field>
+          {isMaintenance(nextStatus) && <MaintenanceFields suppliers={suppliers} current={isMaintenance(status) ? maintenance : null} />}
           <div className="flex flex-wrap items-center gap-4">
             <Button type="submit" size="sm" disabled={busy}>
               Registrar

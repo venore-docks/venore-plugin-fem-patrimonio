@@ -19,6 +19,8 @@ export type RegisterAssetForm = {
   teamId?: unknown;
   /** Campos a mais da categoria, por chave. */
   customValues?: unknown;
+  purchaseSupplierId?: unknown;
+  invoiceNumber?: unknown;
   acquiredOn?: unknown;
   /** Como a pessoa digitou ("1.234,56"). */
   purchasePrice?: unknown;

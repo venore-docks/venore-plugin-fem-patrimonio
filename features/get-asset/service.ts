@@ -5,7 +5,7 @@ import type { SectorAccess } from "../../shared/sector-access";
 import { ASSET_NOT_FOUND, outsideSector } from "../../shared/sector-access";
 import { todayIso } from "../../shared/dates";
 import { failure, ok } from "../../shared/results";
-import { assetDisplayName, assetWarnings, reversalCapability } from "../../shared/rules/assets";
+import { assetDisplayName, assetWarnings, inMaintenance, reversalCapability } from "../../shared/rules/assets";
 import { assetCosts, describeEvent } from "../../shared/rules/events";
 import { customFieldValues, normalizeCustomDefs, normalizeCustomValues } from "../../shared/rules/custom-fields";
 import { findAssetRecord, listAssetEvents } from "../../shared/stores/asset-store";
@@ -46,6 +46,10 @@ export async function getAsset(access: SectorAccess, assetId: string, now: Date 
     customValues,
     customFields: customFieldValues(normalizeCustomDefs(record.categoryFields), customValues),
     acceptedAt: accepted && (!record.responsibleSince || accepted >= record.responsibleSince) ? accepted.toISOString() : null,
+    purchaseSupplierId: record.purchaseSupplierId,
+    purchaseSupplierName: record.purchaseSupplierName,
+    invoiceNumber: record.invoiceNumber,
+    maintenance: inMaintenance(record.status) ? { dueOn: record.maintenanceDueOn, supplierId: record.maintenanceSupplierId, supplierName: record.maintenanceSupplierName, note: record.maintenanceNote } : null,
     acquiredOn: record.acquiredOn,
     warrantyUntil: record.warrantyUntil,
     status: record.status,

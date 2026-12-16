@@ -11,6 +11,7 @@ export const patrimonioBreadcrumbSegments: BreadcrumbSegmentDefinition[] = [
   staticBreadcrumbSegment({ key: "patrimonio.public", segments: ["patrimonio"], label: "Patrimônio" }),
   staticBreadcrumbSegment({ key: "patrimonio.public.places", segments: ["patrimonio", "locais"], label: "Locais" }),
   staticBreadcrumbSegment({ key: "patrimonio.public.teams", segments: ["patrimonio", "equipes"], label: "Equipes" }),
+  staticBreadcrumbSegment({ key: "patrimonio.public.suppliers", segments: ["patrimonio", "fornecedores"], label: "Fornecedores" }),
   staticBreadcrumbSegment({ key: "patrimonio.public.mine", segments: ["patrimonio", "meus"], label: "Meus equipamentos" }),
   dynamicBreadcrumbSegment({
     key: "patrimonio.public.sector",
@@ -18,7 +19,7 @@ export const patrimonioBreadcrumbSegments: BreadcrumbSegmentDefinition[] = [
     paramName: "setor",
     resolveLabel: async (slug) => {
       // Endereços reservados não são setores: se esta regra casar antes da fixa, o rótulo é o mesmo.
-      const reserved: Record<string, string> = { locais: "Locais", equipes: "Equipes", meus: "Meus equipamentos" };
+      const reserved: Record<string, string> = { locais: "Locais", equipes: "Equipes", fornecedores: "Fornecedores", meus: "Meus equipamentos" };
       if (reserved[slug]) return reserved[slug];
       const { getAccess } = await import("./shared/access");
       const access = await getAccess();
@@ -28,6 +29,8 @@ export const patrimonioBreadcrumbSegments: BreadcrumbSegmentDefinition[] = [
   staticBreadcrumbSegment({ key: "patrimonio.public.read", segments: sector("ler"), label: "Ler etiqueta" }),
   staticBreadcrumbSegment({ key: "patrimonio.public.assets", segments: sector("equipamentos"), label: "Equipamentos" }),
   staticBreadcrumbSegment({ key: "patrimonio.public.assets.new", segments: sector("equipamentos", "novo"), label: "Cadastrar" }),
+  staticBreadcrumbSegment({ key: "patrimonio.public.inventory", segments: sector("conferencia"), label: "Conferência" }),
+  dynamicBreadcrumbSegment({ key: "patrimonio.public.inventory.item", segments: sector("conferencia", ":inventoryId"), paramName: "inventoryId", resolveLabel: () => "Local" }),
   staticBreadcrumbSegment({ key: "patrimonio.public.assets.import", segments: sector("equipamentos", "importar"), label: "Importar planilha" }),
   dynamicBreadcrumbSegment({
     key: "patrimonio.public.asset",

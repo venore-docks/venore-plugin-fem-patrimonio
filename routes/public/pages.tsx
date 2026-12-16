@@ -18,6 +18,10 @@ import { getCatalogHandler } from "../../features/manage-catalog/handler";
 import { listSectorMembersHandler } from "../../features/manage-members/handler";
 import { resolveLabelHandler } from "../../features/resolve-label/handler";
 import { getPlacesHandler } from "../../features/manage-places/handler";
+import { getInventoriesHandler, getInventoryHandler } from "../../features/inventory/handler";
+import { getAssetLinksHandler } from "../../features/link-assets/handler";
+import { getSuppliersHandler } from "../../features/manage-suppliers/handler";
+import { getAssetTicketsHandler } from "../../features/ticket-assets/handler";
 import { getTeamsHandler } from "../../features/manage-teams/handler";
 import { listMyAssetsHandler } from "../../features/my-assets/handler";
 import { getAccess, requireMyAssets, type Access, type SectorAccess } from "../../shared/access";
@@ -49,6 +53,9 @@ import {
   sectorHref,
   stockHref,
   stockItemHref,
+  inventoriesHref,
+  inventoryHref,
+  suppliersHref,
   teamsHref,
   withQuery,
 } from "../../shared/links";
@@ -56,12 +63,17 @@ import { getBrandConfig } from "@venore/plugin-sdk/brand";
 import { qrImage } from "../../shared/label-image";
 import { getSiteOrigin } from "../../shared/origin";
 import { LEGACY_TAG_MAX, formatLabelCode, isLabelCode, normalizeLabelCode } from "../../shared/rules/labels";
+import { maintenanceLine } from "../../shared/rules/events";
 import { IMPORT_MAX_ROWS, importTemplateCsv } from "../../shared/rules/import";
 import { centsToInput, formatCents } from "../../shared/rules/money";
 import { plural } from "../../shared/rules/text";
 import { AcceptTerm } from "../ui/accept-term";
 import { AgentsAdmin } from "../ui/agents-admin";
 import { ImportAssets } from "../ui/import-assets";
+import { AssetLinks } from "../ui/asset-links";
+import { InventoryBoard } from "../ui/inventory-board";
+import { StartInventory } from "../ui/start-inventory";
+import { SuppliersAdmin } from "../ui/suppliers-admin";
 import { TeamsAdmin } from "../ui/teams-admin";
 import { AssetForm } from "../ui/asset-form";
 import { AssetMoreActions } from "../ui/asset-more-actions";
@@ -184,6 +196,17 @@ export async function HomePage() {
         )}
         {canEditPlaces(access) && (
           <li>
+            <Link href={suppliersHref} className={ROW_LINK_CLASS}>
+              <span className="min-w-0 flex-1 space-y-0.5">
+                <span className="block truncate text-sm font-medium text-foreground">Fornecedores e assistências</span>
+                <span className="block truncate text-xs text-muted-foreground">De quem se compra e quem conserta: uma lista para todos os setores</span>
+              </span>
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+            </Link>
+          </li>
+        )}
+        {canEditPlaces(access) && (
+          <li>
             <Link href={placesHref} className={ROW_LINK_CLASS}>
               <span className="min-w-0 flex-1 space-y-0.5">
                 <span className="block truncate text-sm font-medium text-foreground">Locais da instituição</span>
@@ -241,6 +264,24 @@ export async function TeamsPage() {
       width="medium"
     >
       {result.success ? <TeamsAdmin teams={result.data} /> : <Problem message={result.error.message} />}
+    </Frame>
+  );
+}
+
+export async function SuppliersPage() {
+  const access = await enter(suppliersHref);
+  if (!canEditPlaces(access)) notFound();
+  const result = await getSuppliersHandler();
+  return (
+    <Frame
+      tab="home"
+      nav={null}
+      title="Fornecedores e assistências"
+      subtitle="De quem se compra e para onde o equipamento vai em manutenção. Uma lista para todos os setores."
+      back={{ href: HOME, label: "Patrimônio" }}
+      width="medium"
+    >
+      {result.success ? <SuppliersAdmin suppliers={result.data} /> : <Problem message={result.error.message} />}
     </Frame>
   );
 }
@@ -572,21 +613,26 @@ export async function AssetsPage({ params, searchParams }: { params: SectorParam
       {...frame}
       subtitle={`${plural(list.total, "equipamento", "equipamentos")} em ${plural(list.locationCount, "local", "locais")}.`}
       actions={
-        current.can("registerAssets") ? (
+        (
           <span className="flex flex-wrap items-center gap-4">
+            <Link href={inventoriesHref(slug)} className="text-sm text-muted-foreground hover:underline">
+              Conferir local
+            </Link>
             {current.can("manageSector") && (
               <Link href={importAssetsHref(slug)} className="text-sm text-muted-foreground hover:underline">
                 Importar planilha
               </Link>
             )}
-            <Button variant="outline" asChild>
-              <Link href={newAssetHref(slug)}>
-                <Plus className="size-4" />
-                Cadastrar
-              </Link>
-            </Button>
+            {current.can("registerAssets") && (
+              <Button variant="outline" asChild>
+                <Link href={newAssetHref(slug)}>
+                  <Plus className="size-4" />
+                  Cadastrar
+                </Link>
+              </Button>
+            )}
           </span>
-        ) : undefined
+        )
       }
     >
       <form method="get" action={base} className="grid gap-3 sm:grid-cols-[1fr_16rem_auto] sm:items-end">
@@ -684,7 +730,7 @@ export async function NewAssetPage({ params, searchParams }: { params: SectorPar
   }
   return (
     <Frame {...frame} subtitle={labelsOn ? "Dá para cadastrar em pé, na sala, logo depois de colar a etiqueta." : undefined}>
-      <AssetForm sector={slug} categories={categories} locations={locations} teams={catalog.data.teams} canSeeCosts={current.can("viewCosts")} askLabel={labelsOn} scannedLabel={labelsOn ? typedLabel : null} />
+      <AssetForm sector={slug} categories={categories} locations={locations} teams={catalog.data.teams} suppliers={catalog.data.suppliers} canSeeCosts={current.can("viewCosts")} askLabel={labelsOn} scannedLabel={labelsOn ? typedLabel : null} />
     </Frame>
   );
 }
@@ -706,6 +752,85 @@ export async function ImportAssetsPage({ params }: { params: SectorParams }) {
   return (
     <Frame {...frame} subtitle="A planilha é conferida antes: você vê o que entra e o que precisa de correção, e só então importa.">
       <ImportAssets sector={slug} template={importTemplateCsv(customLabels)} maxRows={IMPORT_MAX_ROWS} />
+    </Frame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Conferência (inventário) de um local
+
+export async function InventoriesPage({ params }: { params: SectorParams }) {
+  const { setor } = await params;
+  const { nav, slug } = await enterSector(setor, inventoriesHref, "viewAssets");
+  const [result, catalog] = await Promise.all([getInventoriesHandler(slug), getCatalogHandler(slug)]);
+  const frame = { tab: "assets" as const, nav, title: "Conferência de local", width: "medium" as const, back: { href: assetsHref(slug), label: "Equipamentos" } };
+  if (!result.success || !catalog.success) {
+    return (
+      <Frame {...frame}>
+        <Problem message={!result.success ? result.error.message : !catalog.success ? catalog.error.message : ""} />
+      </Frame>
+    );
+  }
+  return (
+    <Frame {...frame} subtitle="Escolha um local e leia as etiquetas do que está lá. No fim, você vê o que não foi encontrado e o que está fora do lugar.">
+      <div className="space-y-6">
+        <StartInventory sector={slug} locations={catalog.data.locations} />
+        {result.data.length > 0 ? (
+          <ul className={LIST_CLASS}>
+            {result.data.map((inventory) => (
+              <li key={inventory.id}>
+                <Link href={inventoryHref(slug, inventory.id)} className={ROW_LINK_CLASS}>
+                  <span className="min-w-0 flex-1 space-y-0.5">
+                    <span className="block truncate text-sm font-medium text-foreground">{inventory.locationName}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {[
+                        inventory.closedAt ? `Encerrada ${formatWhen(inventory.closedAt)}` : `Em andamento, começou ${formatWhen(inventory.startedAt)}`,
+                        `${inventory.found} de ${inventory.expected} encontrados`,
+                        inventory.outOfPlace > 0 ? `${inventory.outOfPlace} fora do lugar` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                  <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={EMPTY_CLASS}>Nenhuma conferência ainda.</p>
+        )}
+      </div>
+    </Frame>
+  );
+}
+
+export async function InventoryPage({ params }: { params: Promise<{ setor: string; inventoryId: string }> }) {
+  const { setor, inventoryId } = await params;
+  const { nav, slug } = await enterSector(setor, (sector) => inventoryHref(sector, inventoryId), "viewAssets");
+  const result = await getInventoryHandler(slug, inventoryId);
+  const back = { href: inventoriesHref(slug), label: "Conferências" };
+  if (!result.success) {
+    return (
+      <Frame tab="assets" nav={nav} title="Conferência" width="medium" back={back}>
+        <Problem message={result.error.message} />
+      </Frame>
+    );
+  }
+  const inventory = result.data;
+  return (
+    <Frame
+      tab="assets"
+      nav={nav}
+      title={inventory.locationName}
+      subtitle={[
+        inventory.closedAt ? `Conferência encerrada ${formatWhen(inventory.closedAt)}` : `Conferência em andamento, começou ${formatWhen(inventory.startedAt)} com ${inventory.startedByName}`,
+        `${inventory.found} de ${inventory.expected} encontrados`,
+      ].join(" · ")}
+      width="medium"
+      back={back}
+    >
+      <InventoryBoard sector={slug} inventory={inventory} />
     </Frame>
   );
 }
@@ -733,6 +858,7 @@ export async function EditAssetPage({ params }: { params: AssetParams }) {
         categories={catalog.data.categories}
         locations={[]}
         teams={catalog.data.teams}
+        suppliers={catalog.data.suppliers}
         canSeeCosts={current.can("viewCosts")}
         askLabel={current.hasFeature("labels")}
         editing={{
@@ -749,6 +875,8 @@ export async function EditAssetPage({ params }: { params: AssetParams }) {
             responsibleEmail: asset.responsibleEmail ?? "",
             teamId: asset.teamId ?? "",
             customValues: asset.customValues,
+            purchaseSupplierId: asset.purchaseSupplierId ?? "",
+            invoiceNumber: asset.invoiceNumber,
             acquiredOn: asset.acquiredOn ?? "",
             warrantyUntil: asset.warrantyUntil ?? "",
             purchasePrice: centsToInput(asset.purchasePriceCents),
@@ -829,7 +957,12 @@ export async function AssetPage({ params }: { params: AssetParams }) {
   keepInSector(entered, asset.sectorId, (sector) => assetHref(sector, asset.id));
   const retired = asset.status === RETIRED;
   const labelsOn = current.hasFeature("labels");
-  const [catalog, origin] = await Promise.all([current.can("move") ? getCatalogHandler(slug) : null, asset.labelCode ? getSiteOrigin() : null]);
+  const [catalog, origin, tickets, links] = await Promise.all([
+    current.can("move") ? getCatalogHandler(slug) : null,
+    asset.labelCode ? getSiteOrigin() : null,
+    current.hasFeature("tickets") ? getAssetTicketsHandler(asset.id) : [],
+    getAssetLinksHandler(asset.id),
+  ]);
   const locations = catalog?.success ? catalog.data.locations : [];
   const lamp = lampText(asset);
 
@@ -888,7 +1021,9 @@ export async function AssetPage({ params }: { params: AssetParams }) {
                 </Datum>
               )}
               <Datum label="Aquisição">{formatDay(asset.acquiredOn)}</Datum>
+              {(asset.purchaseSupplierName || asset.invoiceNumber) && <Datum label="Compra">{[asset.purchaseSupplierName, asset.invoiceNumber ? `NF ${asset.invoiceNumber}` : null].filter(Boolean).join(" · ")}</Datum>}
               <Datum label="Garantia">{warrantyText(asset, todayIso())}</Datum>
+              {asset.maintenance && (asset.maintenance.dueOn || asset.maintenance.supplierName || asset.maintenance.note) && <Datum label="Manutenção">{maintenanceLine(asset.maintenance)}</Datum>}
               {lamp && <Datum label="Lâmpada">{lamp}</Datum>}
               {(labelsOn || asset.labelCode) && <Datum label="Etiqueta">{asset.labelCode ? <span className="font-mono">{formatLabelCode(asset.labelCode)}</span> : "Sem etiqueta"}</Datum>}
             </dl>
@@ -900,6 +1035,8 @@ export async function AssetPage({ params }: { params: AssetParams }) {
               status={asset.status}
               loanedTo={asset.loanedTo}
               locations={locations}
+              suppliers={catalog?.success ? catalog.data.suppliers : []}
+              maintenance={asset.maintenance}
               canMove={current.can("move")}
               canEdit={current.can("registerAssets")}
               canLend={current.can("lend")}
@@ -931,6 +1068,30 @@ export async function AssetPage({ params }: { params: AssetParams }) {
                   {formatCents(asset.costs.totalCents)}
                 </DataLine>
               </dl>
+            </section>
+          )}
+          <AssetLinks sector={slug} assetId={asset.id} links={links} canEdit={current.can("registerAssets") && !retired} />
+          {tickets.length > 0 && (
+            <section className="space-y-3 rounded-lg border bg-card p-4" aria-labelledby="patrimonio-tickets">
+              <h2 id="patrimonio-tickets" className="text-sm font-semibold text-foreground">
+                Chamados
+              </h2>
+              <ul className="space-y-3 text-sm">
+                {tickets.map((ticket) => (
+                  <li key={ticket.ticketId} className="space-y-0.5">
+                    {ticket.href ? (
+                      <Link href={ticket.href} className="block font-medium text-foreground hover:underline">
+                        #{ticket.number} {ticket.title}
+                      </Link>
+                    ) : (
+                      <span className="block font-medium text-foreground">
+                        #{ticket.number} {ticket.title}
+                      </span>
+                    )}
+                    <span className="block text-xs text-muted-foreground">{[ticket.stateLabel, `aberto por ${ticket.openedByName}`, formatWhen(ticket.openedAt)].filter(Boolean).join(" · ")}</span>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
           {asset.labelCode && origin && (

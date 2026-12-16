@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button, Input, Textarea } from "@venore/plugin-sdk/ui";
-import { ACTIVE_STATUSES, STATUS_LABEL, type CategoryOption, type CustomFieldDef, type LocationOption, type TeamOption } from "../../contracts/types";
+import { ACTIVE_STATUSES, STATUS_LABEL, type CategoryOption, type CustomFieldDef, type LocationOption, type SupplierOption, type TeamOption } from "../../contracts/types";
 import { assetHref, assetsHref } from "../../shared/links";
 import { formatLabelCode } from "../../shared/rules/labels";
 import { editAssetAction, registerAssetAction } from "../actions";
@@ -23,6 +23,8 @@ export type AssetFormValues = {
   responsibleEmail: string;
   teamId: string;
   customValues: Record<string, string>;
+  purchaseSupplierId: string;
+  invoiceNumber: string;
   acquiredOn: string;
   warrantyUntil: string;
   purchasePrice: string;
@@ -39,6 +41,8 @@ type Props = {
   locations: LocationOption[];
   /** Equipes da instituição (responsável pelo equipamento). */
   teams: TeamOption[];
+  /** Fornecedores da instituição (de quem o equipamento foi comprado). */
+  suppliers: SupplierOption[];
   canSeeCosts: boolean;
   /** Correção: o equipamento e os valores atuais. Ausente = cadastro novo. */
   editing?: { assetId: string; values: AssetFormValues; hasLabel: boolean };
@@ -77,7 +81,7 @@ function CustomField({ field, value }: { field: CustomFieldDef; value: string | 
 }
 
 // Cadastro e correção usam o mesmo formulário. Dá para preencher em pé, na sala, logo depois de colar a etiqueta.
-export function AssetForm({ sector, categories, locations, teams, canSeeCosts, askLabel: labelsOn = true, editing, scannedLabel }: Props) {
+export function AssetForm({ sector, categories, locations, teams, suppliers, canSeeCosts, askLabel: labelsOn = true, editing, scannedLabel }: Props) {
   const router = useRouter();
   const [busy, startTransition] = useTransition();
   const [categoryId, setCategoryId] = useState(editing?.values.categoryId ?? "");
@@ -102,6 +106,8 @@ export function AssetForm({ sector, categories, locations, teams, canSeeCosts, a
       responsibleEmail: text(form, "responsibleEmail"),
       teamId: text(form, "teamId"),
       customValues: Object.fromEntries(customFields.map((field) => [field.key, text(form, `${CUSTOM_PREFIX}${field.key}`)])),
+      purchaseSupplierId: text(form, "purchaseSupplierId"),
+      invoiceNumber: text(form, "invoiceNumber"),
       acquiredOn: text(form, "acquiredOn"),
       warrantyUntil: text(form, "warrantyUntil"),
       purchasePrice: text(form, "purchasePrice"),
@@ -205,6 +211,21 @@ export function AssetForm({ sector, categories, locations, teams, canSeeCosts, a
         </Field>
         <Field label="Data de aquisição" optional>
           <Input type="date" name="acquiredOn" defaultValue={values?.acquiredOn} />
+        </Field>
+        <Field label="Fornecedor" optional hint="De quem foi comprado.">
+          <select name="purchaseSupplierId" defaultValue={values?.purchaseSupplierId ?? ""} className={FIELD_CLASS}>
+            <option value="">Não informado</option>
+            {suppliers
+              .filter((supplier) => supplier.active || supplier.id === values?.purchaseSupplierId)
+              .map((supplier) => (
+                <option key={supplier.id} value={supplier.id}>
+                  {supplier.name}
+                </option>
+              ))}
+          </select>
+        </Field>
+        <Field label="Nota fiscal" optional>
+          <Input name="invoiceNumber" defaultValue={values?.invoiceNumber} placeholder="Número da nota" maxLength={40} />
         </Field>
         <Field label="Garantia até" optional>
           <Input type="date" name="warrantyUntil" defaultValue={values?.warrantyUntil} />

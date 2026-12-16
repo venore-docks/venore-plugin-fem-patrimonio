@@ -76,8 +76,15 @@ export type AssetState = {
   /** AAAA-MM-DD ou null. */
   acquiredOn: string | null;
   purchasePriceCents: number | null;
+  /** Compra: fornecedor (da lista da instituição) e número da nota fiscal. */
+  purchaseSupplierId: string | null;
+  invoiceNumber: string;
   warrantyUntil: string | null;
   status: AssetStatus;
+  /** Manutenção em aberto: retorno previsto (AAAA-MM-DD), assistência e o que se aguarda. */
+  maintenanceDueOn: string | null;
+  maintenanceSupplierId: string | null;
+  maintenanceNote: string;
   lampHours: number | null;
   lampLifeHours: number | null;
   /** Com quem está emprestado; null = não está. */
@@ -86,6 +93,9 @@ export type AssetState = {
   loanDueOn: string | null;
   notes: string;
 };
+
+/** Dados de uma manutenção em aberto, como ficam no histórico (o nome da assistência é copiado). */
+export type MaintenanceSnapshot = { dueOn: string | null; supplierId: string | null; supplierName: string | null; note: string };
 
 /** Campos cadastrais (cadastro e correção usam a mesma leitura). Local, situação e etiqueta têm caminho próprio. */
 export type AssetFields = Pick<
@@ -103,6 +113,8 @@ export type AssetFields = Pick<
   | "customValues"
   | "acquiredOn"
   | "purchasePriceCents"
+  | "purchaseSupplierId"
+  | "invoiceNumber"
   | "warrantyUntil"
   | "lampHours"
   | "lampLifeHours"
@@ -130,10 +142,13 @@ export type AssetEventData =
       statusAfter: AssetStatus;
       lampHoursBefore: number | null;
       lampHoursAfter: number | null;
+      /** A intervenção tirou o equipamento da manutenção: o que estava anotado (o estorno devolve). */
+      maintenanceBefore?: MaintenanceSnapshot;
     }
   /** `mergeId`: a mudança veio de uma mescla de locais (location_merges) e só se desfaz desfazendo a mescla. */
   | { kind: "moved"; fromLocationId: string; fromLocationName: string; toLocationId: string; toLocationName: string; reason: string; mergeId?: string }
-  | { kind: "status_changed"; from: AssetStatus; to: AssetStatus; reason: string }
+  /** `maintenance`: o que foi anotado ao entrar em manutenção; `maintenanceBefore`: o que estava antes (o estorno devolve). */
+  | { kind: "status_changed"; from: AssetStatus; to: AssetStatus; reason: string; maintenance?: MaintenanceSnapshot; maintenanceBefore?: MaintenanceSnapshot }
   | { kind: "edited"; changes: FieldChange[] }
   | { kind: "lent"; borrower: string; dueOn: string | null; note: string }
   | { kind: "returned"; borrower: string; dueOn: string | null; note: string }
@@ -201,6 +216,34 @@ export type PlacesData = {
 export type CategoryOption = { id: string; name: string; tracksLampHours: boolean; active: boolean; customFields: CustomFieldDef[] };
 
 /** Equipe da instituição (lista única). */
+/** Vínculo entre equipamentos: `part_of` = faz parte de outro; `related` = usados juntos. */
+export const ASSET_LINK_KINDS = ["part_of", "related"] as const;
+export type AssetLinkKind = (typeof ASSET_LINK_KINDS)[number];
+
+/** O equipamento como aparece num chamado do Colabora: só o que o identifica. */
+export type TicketAsset = { id: string; assetNumber: string; name: string; locationName: string; sectorName: string; href: string };
+
+/** Um chamado em que o equipamento foi citado. `stateLabel`/`closed`/`href`: null se a pessoa não pode abrir o chamado no Colabora. */
+export type AssetTicketView = { ticketId: number; number: string; title: string; openedByName: string; openedAt: string; stateLabel: string | null; closed: boolean | null; href: string | null };
+
+/** Um vínculo visto a partir de um equipamento: faz parte de outro, tem o outro como parte, ou é usado junto. */
+export type AssetLinkRelation = "part_of" | "has_part" | "related";
+export type AssetLinkView = {
+  id: string;
+  relation: AssetLinkRelation;
+  note: string;
+  other: { id: string; assetNumber: string; name: string; locationName: string; status: AssetStatus };
+};
+
+/** Uma conferência (inventário) de um local, na lista do setor. */
+export type InventorySummary = { id: string; locationName: string; startedByName: string; startedAt: string; closedAt: string | null; expected: number; found: number; missing: number; outOfPlace: number };
+export type InventoryItemView = { assetId: string; assetNumber: string; name: string; foundAt: string | null; foundByName: string | null; fromLocationName: string | null; currentLocationName: string; canMoveHere: boolean };
+export type InventoryDetail = InventorySummary & { locationId: string; missingItems: InventoryItemView[]; foundItems: InventoryItemView[]; outOfPlaceItems: InventoryItemView[] };
+export type InventoryScan = { outcome: "found" | "already" | "out_of_place"; assetId: string; assetNumber: string; name: string; fromLocationName: string | null };
+
+export type SupplierOption = { id: string; name: string; active: boolean };
+export type SupplierListItem = SupplierOption & { contact: string };
+
 export type TeamOption = { id: string; name: string; active: boolean };
 export type TeamListItem = TeamOption & { members: Person[]; assetCount: number };
 
@@ -277,6 +320,12 @@ export type AssetDetail = {
   customFields: CustomFieldValue[];
   /** Aceite do termo pelo responsável atual: ISO, ou null (sem aceite, ou o setor não usa termo). */
   acceptedAt: string | null;
+  /** Compra: fornecedor e nota fiscal. */
+  purchaseSupplierId: string | null;
+  purchaseSupplierName: string | null;
+  invoiceNumber: string;
+  /** Manutenção em aberto (só em "em manutenção" ou "aguardando peça"); null fora disso. */
+  maintenance: { dueOn: string | null; supplierId: string | null; supplierName: string | null; note: string } | null;
   acquiredOn: string | null;
   warrantyUntil: string | null;
   status: AssetStatus;

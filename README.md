@@ -18,11 +18,12 @@ de equipamentos liga Empréstimos; a editora controla as tiragens no Estoque.
 | **Empréstimos** | emprestar com prazo, receber de volta, aviso de atraso, filtro "Emprestados" |
 | **Horas de lâmpada** | categorias que controlam horas e vida útil (projetores), com aviso perto do fim |
 | **Termo de responsabilidade** | o responsável por um equipamento lê e aceita o termo em Meus equipamentos |
+| **Chamados (Colabora)** | quem abre um chamado no Colabora lê a etiqueta e inclui o equipamento; a ficha lista os chamados dele |
 | **Etiquetas QR** | lotes de etiquetas para imprimir e colar; o QR abre a ficha ou o cadastro |
 | **Estoque** | itens contados por quantidade: entrada, saída, ajuste de contagem, estoque mínimo |
 | **Valores** | preço de compra, mão de obra e custo do estoque |
 
-Manutenção, Empréstimos, Horas de lâmpada, Termo de responsabilidade e Etiquetas dependem de Equipamentos. Desligar um recurso esconde as telas
+Manutenção, Empréstimos, Horas de lâmpada, Termo de responsabilidade, Chamados e Etiquetas dependem de Equipamentos. Desligar um recurso esconde as telas
 dele; os dados continuam guardados.
 
 **Histórico que não se apaga**, em equipamentos e em estoque: erro se desfaz com estorno, que é outro registro.
@@ -54,10 +55,12 @@ setor. As **categorias** são de cada setor, cada uma com os campos extras que o
 | `/admin/patrimonio` | setores, recursos, administradores e administradores de locais |
 | `/patrimonio/locais` | locais da instituição, unidades, blocos e mesclas |
 | `/patrimonio/equipes` | equipes da instituição e as pessoas de cada uma |
+| `/patrimonio/fornecedores` | fornecedores e assistências da instituição |
 | `/patrimonio/meus` | Meus equipamentos (permissão `patrimonio.meus-equipamentos`) |
 | `/patrimonio` | os setores da pessoa (com um só, vai direto para ele) |
 | `/patrimonio/:setor` | início do setor: o que pede atenção |
 | `/patrimonio/:setor/equipamentos` | lista (`?busca=`, `?local=`, `?filtro=`), `/novo`, `/importar` (planilha, só o administrador), `/:assetId`, `/:assetId/intervencao`, `/:assetId/editar` |
+| `/patrimonio/:setor/conferencia` e `/:inventoryId` | conferência (inventário) de um local: o que falta, o que foi encontrado e o que está fora do lugar |
 | `/patrimonio/:setor/estoque` | lista (`?busca=`, `?filtro=`), `/novo`, `/:itemId`, `/:itemId/editar` |
 | `/patrimonio/:setor/etiquetas` e `/:lote` | lotes de etiquetas |
 | `/patrimonio/:setor/ler` | ler a etiqueta com a câmera ou digitar o código (também a etiqueta patrimonial antiga) |
@@ -86,9 +89,18 @@ O QR usa o endereço do portal: `SITE_URL` do core, ou o endereço da própria r
 
 ## Ainda não tem
 
-Etiqueta QR para item de estoque, medidor genérico de uso (contador de páginas de impressora), inventário por local,
-manutenção preventiva agendada, transferência de equipamento entre setores e depreciação. A ligação com o Colabora
-(bloco "Equipamento" dentro do chamado) também fica para depois.
+Anexos (nota fiscal, laudo, foto: o armazenamento do core só restringe arquivo por permissão do RBAC, não por
+setor), etiqueta QR para item de estoque, medidor genérico de uso (contador de páginas de impressora), manutenção
+preventiva agendada, transferência de equipamento entre setores e depreciação.
+
+## Ligação com o Colabora
+
+O Colabora é dependência opcional. Com os dois ativos: em `/admin/colabora`, o setor de lá liga "Pedir o
+equipamento na abertura"; em `/admin/patrimonio`, o setor daqui liga o recurso "Chamados (Colabora)". Quem abre o
+chamado lê o QR (ou digita o código) e o equipamento vai escrito no pedido, aparece na tela do chamado e o chamado
+aparece na ficha do equipamento. Os dois plugins não importam um do outro: falam pelo barrel
+(`importActivePluginBarrel`), com tipos estruturais (`shared/colabora-bridge.ts` aqui,
+`shared/patrimonio-bridge.ts` lá).
 
 ## Desenvolvimento
 

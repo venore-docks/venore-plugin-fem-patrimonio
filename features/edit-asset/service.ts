@@ -10,6 +10,7 @@ import type { FindPerson } from "../../shared/people";
 import { noPersonLookup, resolveResponsible } from "../../shared/responsible";
 import { normalizeCustomDefs } from "../../shared/rules/custom-fields";
 import { inTransaction } from "../../shared/stores/unit-of-work";
+import { resolveSupplier, supplierName } from "../../shared/supplier";
 import { legacyTagTaken } from "../register-asset/service";
 import { toAssetState } from "../../shared/views";
 
@@ -36,7 +37,10 @@ export async function editAsset(access: SectorAccess, input: EditAssetInput, fin
     if (!responsible.success) return responsible;
     const currentDefs = normalizeCustomDefs(currentCategory?.customFields);
     const newDefs = usable ? normalizeCustomDefs(usable.customFields) : [];
+    const purchaseSupplier = await resolveSupplier(unit, input.fields.purchaseSupplierId, asset.purchaseSupplierId);
+    if (!purchaseSupplier.success) return purchaseSupplier;
     const fields = parseAssetFields(input.fields, {
+      purchaseSupplier: purchaseSupplier.data,
       category,
       canSeeCosts: access.can("viewCosts"),
       currentPriceCents: asset.purchasePriceCents,
@@ -66,6 +70,8 @@ export async function editAsset(access: SectorAccess, input: EditAssetInput, fin
       newLabelCode,
       currentTeamName: currentTeam?.name ?? null,
       newTeamName: responsible.data.team?.name ?? null,
+      currentSupplierName: await supplierName(unit, asset.purchaseSupplierId),
+      newSupplierName: purchaseSupplier.data?.name ?? null,
       customFields: [...newDefs, ...currentDefs.filter((field) => !newDefs.some((item) => item.key === field.key))],
     });
     if (!plan.success) return plan;

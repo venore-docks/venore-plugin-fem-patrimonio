@@ -67,6 +67,21 @@ de tela em português.
   (`routes/ui/sheet-read.ts`) e manda a tabela; `planImport` confere com `parseAssetFields`; prévia e confirmação
   usam o mesmo plano, e a confirmação grava as linhas certas numa transação. Nada é criado pelo nome (categoria,
   local, equipe).
+- **Manutenção em aberto** (`planStatusChange`, `planMaintenanceUpdate`): `maintenance_due_on`,
+  `maintenance_supplier_id` e `maintenance_note` só existem em "em manutenção" / "aguardando peça"
+  (`inMaintenance`); sair dessas situações limpa, e o registro guarda o que havia (`maintenanceBefore`) para o
+  estorno devolver. Retorno vencido é aviso (`assetWarnings`), não situação. Fornecedores (`suppliers`) são da
+  instituição, como locais e equipes; `resolveSupplier` aceita o desativado só se já era o do equipamento.
+- **Vínculos** (`shared/rules/links.ts`, `features/link-assets`): `asset_links`, só entre equipamentos do mesmo
+  setor; `part_of` = `asset_id` faz parte de `related_asset_id`. Desfeito com `removed_at`, nunca apagado.
+- **Conferência** (`shared/rules/inventory.ts`, `features/inventory`): `inventories` + `inventory_items`. A lista
+  esperada é tirada no início; ler um equipamento de outro local cria a linha com `expected` falso. A conferência
+  NÃO muda equipamento: trazer para o local é `moveAsset`. Encerrada (`closed_at`), não muda mais.
+- **Chamados do Colabora** (`features/ticket-assets`, `shared/rules/tickets.ts`): a porta NÃO é o vínculo com o
+  setor (quem abre chamado quase nunca atua nele), e sim o recurso `tickets` do setor do equipamento. Sai só o que
+  identifica o bem (`TicketAsset`), nunca valores, responsável ou histórico. `asset_tickets` só recebe inserções.
+  O botão da câmera (`TicketAssetScanner`) avisa a página por evento na janela (`TICKET_ASSET_READ_EVENT`).
+  `findAssetIdByCode` resolve etiqueta QR, etiqueta antiga e número de patrimônio (este com a pontuação digitada).
 - **Empréstimo** (`planLoan`/`planReturn`): `assets.loaned_to` e `loan_due_on`; atraso é aviso, não situação. Não se
   dá baixa em equipamento emprestado.
 - **Estoque** (`shared/rules/stock.ts`): o saldo (`stock_items.quantity`) só muda junto com uma movimentação, com o
@@ -79,8 +94,12 @@ de tela em português.
   endereço e a capacidade da tela); sem acesso, `notFound()`. Em `route-table.ts` a primeira regra que casa vence:
   caminho fixo (`novo`) antes do que tem parâmetro. Mudança sem diálogo de confirmação: grava e oferece "Desfazer" no aviso
   (`routes/ui/use-run.ts`). A folha de impressão é a única rota `standalone` (`/ext/...`).
-- **Colabora** é dependência OPCIONAL, declarada só aqui (`manifest.ts`). Quando a ligação entrar, sempre por
-  `importActivePluginBarrel`, nunca import direto; o Colabora não declara este plugin (as duas declarações formam ciclo).
+- **Colabora** é dependência OPCIONAL, declarada só aqui (`manifest.ts`). A ligação é sempre por
+  `importActivePluginBarrel` (`shared/colabora-bridge.ts`), nunca import direto, com tipos estruturais; o Colabora
+  não declara este plugin (as duas declarações formam ciclo) e consome o barrel daqui (`index.ts`): mudar uma
+  função exportada = mudar o `patrimonio-bridge.ts` de lá.
+- **Anexos não existem**: o armazenamento do core só restringe arquivo por permissão do RBAC, e aqui o acesso é por
+  setor. Não usar categoria restrita por RBAC para "resolver": vaza entre setores.
 - **Banco**: schema `patrimonio` (`database/schema/index.ts`). Migration nova: mudar o schema e rodar
   `powershell -NoProfile -File scripts\db-generate.ps1 -Name <nome>` (nunca editar `_journal.json`). Coluna obrigatória
   em tabela que já tem dados: editar o SQL gerado para entrar vazia, preencher e só então `SET NOT NULL`, como em
@@ -97,7 +116,7 @@ powershell -NoProfile -File scripts\verify.ps1
 
 Roda os testes unitários, o `tsc` e o `eslint` do core com este repo apontado como dependência, e devolve o core ao
 estado anterior no fim (`-Only tests|tsc|lint` roda uma etapa só). Os testes dos casos de uso
-(`features/equipamentos.test.ts`, `features/setores.test.ts`, `features/locais.test.ts`, `features/responsaveis.test.ts`) usam um banco em memória (`tests/support/fake-world.ts`): cobrem as regras, não a
+(`features/equipamentos.test.ts`, `features/setores.test.ts`, `features/locais.test.ts`, `features/responsaveis.test.ts`, `features/fase3.test.ts`) usam um banco em memória (`tests/support/fake-world.ts`): cobrem as regras, não a
 concorrência nem o SQL.
 
 ## Versão

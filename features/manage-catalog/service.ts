@@ -1,27 +1,29 @@
 import "server-only";
 import type { OperationResult } from "@venore/plugin-sdk";
-import type { CategoryOption, LocationOption, TeamOption } from "../../contracts/types";
+import type { CategoryOption, LocationOption, SupplierOption, TeamOption } from "../../contracts/types";
 import type { SectorAccess } from "../../shared/sector-access";
 import { failure, ok } from "../../shared/results";
 import { normalizeCustomDefs, parseCustomFieldDefs } from "../../shared/rules/custom-fields";
 import { cleanText, normalizeForSearch } from "../../shared/rules/text";
 import { findCategory, insertCategory, listCategories, updateCategory } from "../../shared/stores/catalog-store";
 import { listLocationPlaces } from "../../shared/stores/place-store";
+import { listSuppliers } from "../../shared/stores/supplier-store";
 import { listTeams } from "../../shared/stores/team-store";
 import { toLocationOption } from "../manage-places/service";
 
-export type Catalog = { locations: LocationOption[]; categories: CategoryOption[]; teams: TeamOption[] };
+export type Catalog = { locations: LocationOption[]; categories: CategoryOption[]; teams: TeamOption[]; suppliers: SupplierOption[] };
 
 // Locais (da instituição toda, cuidados em /patrimonio/locais: features/manage-places) e categorias (do setor): os
 // cadastros de apoio. Nenhum é apagado (o histórico aponta para eles): o que saiu de uso é desativado e deixa de
 // aparecer nas escolhas.
 export async function getCatalog(access: SectorAccess): Promise<OperationResult<Catalog>> {
   const lamp = access.hasFeature("lamp_hours");
-  const [locations, categories, teams] = await Promise.all([listLocationPlaces(), access.hasFeature("assets") ? listCategories(access.sector.id) : [], listTeams()]);
+  const [locations, categories, teams, suppliers] = await Promise.all([listLocationPlaces(), access.hasFeature("assets") ? listCategories(access.sector.id) : [], listTeams(), listSuppliers()]);
   return ok({
     locations: locations.map(toLocationOption),
     categories: categories.map((row) => ({ id: row.id, name: row.name, tracksLampHours: row.tracksLampHours && lamp, active: row.active, customFields: normalizeCustomDefs(row.customFields) })),
     teams: teams.map((row) => ({ id: row.id, name: row.name, active: row.active })),
+    suppliers: suppliers.map((row) => ({ id: row.id, name: row.name, active: row.active })),
   });
 }
 

@@ -29,6 +29,8 @@ export const IMPORT_COLUMNS = [
   { key: "acquiredOn", header: "Data de aquisição", required: false },
   { key: "warrantyUntil", header: "Garantia até", required: false },
   { key: "purchasePrice", header: "Valor pago", required: false },
+  { key: "purchaseSupplier", header: "Fornecedor", required: false },
+  { key: "invoiceNumber", header: "Nota fiscal", required: false },
   { key: "notes", header: "Observações", required: false },
 ] as const;
 
@@ -65,6 +67,9 @@ const HEADER_ALIASES: Record<string, ImportColumnKey> = {
   garantia: "warrantyUntil",
   "valor pago": "purchasePrice",
   valor: "purchasePrice",
+  fornecedor: "purchaseSupplier",
+  "nota fiscal": "invoiceNumber",
+  nf: "invoiceNumber",
   observacoes: "notes",
   observacao: "notes",
 };
@@ -152,6 +157,8 @@ export type ImportContext = {
   categories: readonly ImportCategory[];
   locations: readonly ImportLocation[];
   teams: readonly ImportTeam[];
+  /** Fornecedores ativos da instituição. */
+  suppliers?: readonly ImportTeam[];
   /** Números de patrimônio e etiquetas antigas que já existem (de qualquer setor). */
   takenNumbers: ReadonlySet<string>;
   takenLegacyTags: ReadonlySet<string>;
@@ -242,6 +249,10 @@ export function planImport(headers: readonly string[], rows: readonly ImportRow[
     const team = teamText ? findByName(context.teams, teamText) : null;
     if (teamText && !team) errors.push(`Equipe "${teamText}" não existe.`);
 
+    const supplierText = cell("purchaseSupplier");
+    const supplier = supplierText ? findByName(context.suppliers ?? [], supplierText) : null;
+    if (supplierText && !supplier) errors.push(`Fornecedor "${supplierText}" não existe.`);
+
     const acquiredOn = parseSheetDay(cell("acquiredOn"));
     const warrantyUntil = parseSheetDay(cell("warrantyUntil"));
     if (acquiredOn === undefined) errors.push(`Data de aquisição "${cell("acquiredOn")}" inválida. Use DD/MM/AAAA.`);
@@ -270,6 +281,7 @@ export function planImport(headers: readonly string[], rows: readonly ImportRow[
         warrantyUntil: warrantyUntil ?? null,
         purchasePriceCents: Number.isNaN(price) ? null : price,
         notes: cell("notes"),
+        invoiceNumber: cell("invoiceNumber"),
         customValues,
       },
       {
@@ -280,6 +292,7 @@ export function planImport(headers: readonly string[], rows: readonly ImportRow[
         customFields: category?.customFields ?? [],
         responsible,
         team,
+        purchaseSupplier: supplier,
       },
     );
     if (!fields.success) errors.push(fields.error.message);

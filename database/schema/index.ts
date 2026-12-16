@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, date, index, integer, jsonb, pgSchema, primaryKey, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
-import type { AssetEventData, AssetEventType, AssetStatus, CustomFieldDef, StockMovementType } from "../../contracts/types";
+import type { AssetEventData, AssetEventType, AssetLinkKind, AssetStatus, CustomFieldDef, StockMovementType } from "../../contracts/types";
 import type { AgentGrant, MemberRole, SectorFeature } from "../../shared/features";
 
 export const patrimonioSchema = pgSchema("patrimonio");
@@ -179,6 +179,24 @@ export const teamMembers = patrimonioSchema.table(
   (table) => [primaryKey({ columns: [table.teamId, table.email] }), index("team_members_email_idx").on(table.email)],
 );
 
+// Fornecedores e assistências da instituição (lista única, como locais e equipes): de quem se comprou e para onde o
+// equipamento foi em manutenção. Desativados, nunca apagados.
+export const suppliers = patrimonioSchema.table(
+  "suppliers",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    // Telefone, e-mail, contato: texto livre.
+    contact: text("contact").notNull().default(""),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("suppliers_name_key").on(table.nameKey).where(sql`${table.active}`)],
+);
+
 export const assetCategories = patrimonioSchema.table(
   "asset_categories",
   {
@@ -264,6 +282,14 @@ export const assets = patrimonioSchema.table(
     // Valores dos campos a mais da categoria, por chave do campo. Texto (datas AAAA-MM-DD, números como texto).
     customValues: jsonb("custom_values").$type<Record<string, string>>().notNull().default({}),
     acquiredOn: date("acquired_on", { mode: "string" }),
+    // Compra: de quem e com que nota fiscal (o valor fica em purchase_price_cents, só para quem vê valores).
+    purchaseSupplierId: text("purchase_supplier_id").references(() => suppliers.id),
+    invoiceNumber: text("invoice_number").notNull().default(""),
+    // Manutenção em aberto (situação "em manutenção" ou "aguardando peça"): quando volta, com quem está e o que se
+    // espera (peça, orçamento). Limpos quando a situação sai dessas duas. Retorno vencido é aviso, não situação.
+    maintenanceDueOn: date("maintenance_due_on", { mode: "string" }),
+    maintenanceSupplierId: text("maintenance_supplier_id").references(() => suppliers.id),
+    maintenanceNote: text("maintenance_note").notNull().default(""),
     purchasePriceCents: integer("purchase_price_cents"),
     warrantyUntil: date("warranty_until", { mode: "string" }),
     status: text("status").$type<AssetStatus>().notNull().default("in_use"),
@@ -394,4 +420,101 @@ export const stockMovements = patrimonioSchema.table(
     index("stock_movements_seq_idx").on(table.seq),
     uniqueIndex("stock_movements_reverses_key").on(table.reversesMovementId),
   ],
+);
+
+// Vínculo entre dois equipamentos do mesmo setor. `part_of`: asset_id FAZ PARTE de related_asset_id (monitor de uma
+// estação, fonte de um notebook). `related`: usados juntos, sem hierarquia. Não se apaga: é desfeito (`removed_at`).
+export const assetLinks = patrimonioSchema.table(
+  "asset_links",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    relatedAssetId: text("related_asset_id")
+      .notNull()
+      .references(() => assets.id),
+    kind: text("kind").$type<AssetLinkKind>().notNull(),
+    note: text("note").notNull().default(""),
+    createdByEmail: text("created_by_email").notNull(),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    removedByName: text("removed_by_name"),
+  },
+  (table) => [
+    uniqueIndex("asset_links_pair_key").on(table.assetId, table.relatedAssetId).where(sql`${table.removedAt} is null`),
+    index("asset_links_related_idx").on(table.relatedAssetId),
+  ],
+);
+
+// Conferência (inventário) de um local, por setor: o que deveria estar lá no início (`expected`) e o que foi achado
+// (`found_at`). Equipamento achado que é de outro local entra com `expected` falso e o local de cadastro copiado.
+// A conferência não muda equipamento nenhum: mudar de local é ação à parte, com registro próprio. Só recebe
+// inserções e marcações; depois de encerrada (`closed_at`), não muda mais.
+export const inventories = patrimonioSchema.table(
+  "inventories",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    sectorId: text("sector_id")
+      .notNull()
+      .references(() => sectors.id),
+    locationId: text("location_id")
+      .notNull()
+      .references(() => locations.id),
+    locationName: text("location_name").notNull(),
+    startedByEmail: text("started_by_email").notNull(),
+    startedByName: text("started_by_name").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedByName: text("closed_by_name"),
+  },
+  (table) => [
+    index("inventories_sector_idx").on(table.sectorId),
+    // Uma conferência aberta por local em cada setor.
+    uniqueIndex("inventories_open_key").on(table.sectorId, table.locationId).where(sql`${table.closedAt} is null`),
+  ],
+);
+
+export const inventoryItems = patrimonioSchema.table(
+  "inventory_items",
+  {
+    inventoryId: text("inventory_id")
+      .notNull()
+      .references(() => inventories.id),
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    expected: boolean("expected").notNull(),
+    // Onde o cadastro dizia que estava, quando não era este local.
+    fromLocationName: text("from_location_name"),
+    foundAt: timestamp("found_at", { withTimezone: true }),
+    foundByName: text("found_by_name"),
+  },
+  (table) => [primaryKey({ columns: [table.inventoryId, table.assetId] })],
+);
+
+// Equipamento citado num chamado do Colabora (o plugin de chamados; dependência opcional). O chamado vive no Zammad:
+// aqui ficam o id, o número e o título copiados na abertura. Só recebe inserções.
+export const assetTickets = patrimonioSchema.table(
+  "asset_tickets",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => assets.id),
+    ticketId: integer("ticket_id").notNull(),
+    ticketNumber: text("ticket_number").notNull(),
+    ticketTitle: text("ticket_title").notNull().default(""),
+    openedByEmail: text("opened_by_email").notNull(),
+    openedByName: text("opened_by_name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("asset_tickets_pair_key").on(table.assetId, table.ticketId), index("asset_tickets_ticket_idx").on(table.ticketId)],
 );

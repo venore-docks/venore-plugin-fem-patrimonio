@@ -13,6 +13,8 @@ export const sectorHref = (sector: string) => `${HOME}/${enc(sector)}`;
 export const readHref = (sector: string) => `${sectorHref(sector)}/ler`;
 export const assetsHref = (sector: string) => `${sectorHref(sector)}/equipamentos`;
 export const newAssetHref = (sector: string, labelCode?: string | null) => `${assetsHref(sector)}/novo${labelCode ? `?etiqueta=${enc(labelCode)}` : ""}`;
+export const inventoriesHref = (sector: string) => `${sectorHref(sector)}/conferencia`;
+export const inventoryHref = (sector: string, inventoryId: string) => `${inventoriesHref(sector)}/${enc(inventoryId)}`;
 export const importAssetsHref = (sector: string) => `${assetsHref(sector)}/importar`;
 export const assetHref = (sector: string, assetId: string) => `${assetsHref(sector)}/${enc(assetId)}`;
 export const interventionHref = (sector: string, assetId: string) => `${assetHref(sector, assetId)}/intervencao`;
@@ -34,7 +36,9 @@ export const placesHref = `${HOME}/locais`;
 export const teamsHref = `${HOME}/equipes`;
 /** Os equipamentos sob a responsabilidade de quem está logado (permissão `patrimonio.meus-equipamentos`). */
 export const myAssetsHref = `${HOME}/meus`;
-export const RESERVED_SECTOR_SLUGS: readonly string[] = ["locais", "meus", "equipes"];
+/** Fornecedores e assistências da instituição. */
+export const suppliersHref = `${HOME}/fornecedores`;
+export const RESERVED_SECTOR_SLUGS: readonly string[] = ["locais", "meus", "equipes", "fornecedores"];
 /** O endereço que vai no QR. Não tem setor: a etiqueta sabe de que setor é. */
 export const labelHref = (code: string) => labelPath(code);
 

@@ -20,6 +20,11 @@ const FIELD_LABEL: Record<string, string> = {
   team: "Equipe responsável",
   acquiredOn: "Aquisição",
   purchasePriceCents: "Valor pago",
+  purchaseSupplier: "Fornecedor",
+  invoiceNumber: "Nota fiscal",
+  maintenanceDueOn: "Retorno previsto",
+  maintenanceSupplier: "Assistência",
+  maintenanceNote: "Aguardando",
   warrantyUntil: "Garantia até",
   lampHours: "Horas de lâmpada",
   lampLifeHours: "Vida útil da lâmpada",
@@ -35,11 +40,16 @@ function changeLine(change: FieldChange, canSeeCosts: boolean): string {
   }
   const show = (value: string | number | null): string => {
     if (value === null || value === "") return "—";
-    if (change.field === "acquiredOn" || change.field === "warrantyUntil") return formatDay(String(value));
+    if (change.field === "acquiredOn" || change.field === "warrantyUntil" || change.field === "maintenanceDueOn") return formatDay(String(value));
     if (change.field === "labelCode") return formatLabelCode(String(value));
     return String(value);
   };
   return `${label}: ${show(change.from)} → ${show(change.to)}`;
+}
+
+/** "Retorno previsto para 20/03/2026 · Assistência TecnoFix · aguardando placa". */
+export function maintenanceLine(maintenance: { dueOn: string | null; supplierName: string | null; note: string }): string {
+  return [maintenance.dueOn ? `Retorno previsto para ${formatDay(maintenance.dueOn)}` : null, maintenance.supplierName ? `Assistência ${maintenance.supplierName}` : null, maintenance.note].filter(Boolean).join(" · ");
 }
 
 export function describeEvent(data: AssetEventData, laborCents: number | null, viewer: { canSeeCosts: boolean }, now: Date = new Date()): EventDescription {
@@ -59,7 +69,7 @@ export function describeEvent(data: AssetEventData, laborCents: number | null, v
     case "moved":
       return { title: "Mudou de local", lines: [`${data.fromLocationName} → ${data.toLocationName}`, data.reason].filter(Boolean) };
     case "status_changed":
-      return { title: `Situação: ${STATUS_LABEL[data.from]} → ${STATUS_LABEL[data.to]}`, lines: [data.reason].filter(Boolean) };
+      return { title: `Situação: ${STATUS_LABEL[data.from]} → ${STATUS_LABEL[data.to]}`, lines: [data.reason, ...(data.maintenance ? [maintenanceLine(data.maintenance)] : [])].filter(Boolean) };
     case "edited":
       return { title: "Cadastro corrigido", lines: data.changes.map((change) => changeLine(change, viewer.canSeeCosts)) };
     case "lent":

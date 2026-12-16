@@ -8,6 +8,7 @@ import type { FindPerson } from "../../shared/people";
 import { noPersonLookup, resolveResponsible } from "../../shared/responsible";
 import { normalizeCustomDefs } from "../../shared/rules/custom-fields";
 import { inTransaction } from "../../shared/stores/unit-of-work";
+import { resolveSupplier } from "../../shared/supplier";
 
 export type RegisterAssetInput = AssetFieldsInput & { locationId?: unknown; status?: unknown; labelCode?: unknown };
 export type RegisterAssetResult = OperationResult<{ assetId: string }>;
@@ -30,7 +31,10 @@ export async function registerAsset(access: SectorAccess, input: RegisterAssetIn
     const category = found && found.sectorId === sectorId && found.active ? { id: found.id, tracksLampHours: found.tracksLampHours && access.hasFeature("lamp_hours") } : null;
     const responsible = await resolveResponsible(unit, input, findPerson);
     if (!responsible.success) return responsible;
+    const purchaseSupplier = await resolveSupplier(unit, input.purchaseSupplierId);
+    if (!purchaseSupplier.success) return purchaseSupplier;
     const fields = parseAssetFields(input, {
+      purchaseSupplier: purchaseSupplier.data,
       category,
       canSeeCosts: access.can("viewCosts"),
       currentPriceCents: null,

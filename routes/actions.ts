@@ -1,7 +1,9 @@
 "use server";
 
 import { isPluginActive, type OperationResult } from "@venore/plugin-sdk";
-import type { ImportPreview } from "../contracts/types";
+import type { ImportPreview, InventoryScan } from "../contracts/types";
+import { closeInventoryHandler, scanInventoryHandler, startInventoryHandler, unmarkInventoryItemHandler } from "../features/inventory/handler";
+import { addAssetLinkHandler, removeAssetLinkHandler } from "../features/link-assets/handler";
 import { changeAssetStatusHandler } from "../features/change-asset-status/handler";
 import { editAssetHandler, type EditAssetForm } from "../features/edit-asset/handler";
 import { generateLabelsHandler } from "../features/generate-labels/handler";
@@ -19,7 +21,9 @@ import {
   saveUnitHandler,
 } from "../features/manage-places/handler";
 import { removeAgentHandler, saveAgentHandler } from "../features/manage-members/handler";
+import { saveSupplierHandler } from "../features/manage-suppliers/handler";
 import { addTeamMemberHandler, removeTeamMemberHandler, saveTeamHandler } from "../features/manage-teams/handler";
+import { updateMaintenanceHandler } from "../features/update-maintenance/handler";
 import { acceptTermHandler } from "../features/my-assets/handler";
 import { addSectorAdminHandler, removeSectorAdminHandler, saveSectorHandler } from "../features/manage-sectors/handler";
 import { moveAssetHandler } from "../features/move-asset/handler";
@@ -63,7 +67,11 @@ export async function moveAssetAction(input: { assetId: string; locationId: stri
   return run(() => moveAssetHandler(input));
 }
 
-export async function changeAssetStatusAction(input: { assetId: string; status: string; reason: string }): Promise<Changed> {
+export async function updateMaintenanceAction(input: { assetId: string; dueOn: string; supplierId: string; note: string }): Promise<Changed> {
+  return run(() => updateMaintenanceHandler(input));
+}
+
+export async function changeAssetStatusAction(input: { assetId: string; status: string; reason: string; maintenanceDueOn?: string; maintenanceSupplierId?: string; maintenanceNote?: string }): Promise<Changed> {
   return run(() => changeAssetStatusHandler(input));
 }
 
@@ -185,4 +193,35 @@ export async function previewImportAction(input: { sector: string; table: string
 
 export async function confirmImportAction(input: { sector: string; table: string[][] }): Promise<PatrimonioActionResult<{ imported: number; skipped: number }>> {
   return run(() => confirmImportHandler(input));
+}
+
+// Fornecedores e assistências da instituição
+export async function saveSupplierAction(input: { id?: string | null; name: string; contact?: string; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
+  return run(() => saveSupplierHandler(input));
+}
+
+// Vínculos entre equipamentos
+export async function addAssetLinkAction(input: { assetId: string; otherCode: string; kind: string; note?: string }): Promise<PatrimonioActionResult<{ linkId: string }>> {
+  return run(() => addAssetLinkHandler(input));
+}
+
+export async function removeAssetLinkAction(input: { sector: string; linkId: string }): Promise<PatrimonioActionResult<{ linkId: string }>> {
+  return run(() => removeAssetLinkHandler(input));
+}
+
+// Conferência de local
+export async function startInventoryAction(input: { sector: string; locationId: string }): Promise<PatrimonioActionResult<{ inventoryId: string; resumed: boolean }>> {
+  return run(() => startInventoryHandler(input));
+}
+
+export async function scanInventoryAction(input: { sector: string; inventoryId: string; code?: string; assetId?: string }): Promise<PatrimonioActionResult<InventoryScan>> {
+  return run(() => scanInventoryHandler(input));
+}
+
+export async function unmarkInventoryItemAction(input: { sector: string; inventoryId: string; assetId: string }): Promise<PatrimonioActionResult<{ inventoryId: string }>> {
+  return run(() => unmarkInventoryItemHandler(input));
+}
+
+export async function closeInventoryAction(input: { sector: string; inventoryId: string }): Promise<PatrimonioActionResult<{ inventoryId: string }>> {
+  return run(() => closeInventoryHandler(input));
 }

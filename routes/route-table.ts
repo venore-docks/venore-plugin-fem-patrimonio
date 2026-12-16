@@ -22,6 +22,9 @@ import {
   SectorHomePage,
   StockItemPage,
   StockPage,
+  InventoriesPage,
+  InventoryPage,
+  SuppliersPage,
   TeamsPage,
 } from "./public/pages";
 
@@ -38,6 +41,7 @@ export const patrimonioRouteTable: PluginRouteTable = {
     // Antes de "patrimonio/:setor": "locais", "equipes" e "meus" são fixos (e reservados: nenhum setor tem esses endereços).
     { pattern: "patrimonio/locais", Component: asPluginPage(PlacesPage) },
     { pattern: "patrimonio/equipes", Component: asPluginPage(TeamsPage) },
+    { pattern: "patrimonio/fornecedores", Component: asPluginPage(SuppliersPage) },
     { pattern: "patrimonio/meus", Component: asPluginPage(MyAssetsPage) },
     { pattern: "patrimonio/:setor", Component: asPluginPage(SectorHomePage) },
     { pattern: "patrimonio/:setor/ler", Component: asPluginPage(ReadPage) },
@@ -47,6 +51,8 @@ export const patrimonioRouteTable: PluginRouteTable = {
     { pattern: "patrimonio/:setor/equipamentos/:assetId", Component: asPluginPage(AssetPage) },
     { pattern: "patrimonio/:setor/equipamentos/:assetId/intervencao", Component: asPluginPage(InterventionPage) },
     { pattern: "patrimonio/:setor/equipamentos/:assetId/editar", Component: asPluginPage(EditAssetPage) },
+    { pattern: "patrimonio/:setor/conferencia", Component: asPluginPage(InventoriesPage) },
+    { pattern: "patrimonio/:setor/conferencia/:inventoryId", Component: asPluginPage(InventoryPage) },
     { pattern: "patrimonio/:setor/estoque", Component: asPluginPage(StockPage) },
     { pattern: "patrimonio/:setor/estoque/novo", Component: asPluginPage(NewStockItemPage) },
     { pattern: "patrimonio/:setor/estoque/:itemId", Component: asPluginPage(StockItemPage) },
