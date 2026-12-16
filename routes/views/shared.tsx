@@ -4,7 +4,7 @@ import { cn } from "@venore/plugin-sdk/ui";
 import { STATUS_LABEL, type AssetStatus, type AssetSummary, type Capabilities, type SectorFeature, type StockItemSummary } from "../../contracts/types";
 import type { BadgeSettings } from "../../shared/rules/badges";
 import { AssetCodes } from "./code-badge";
-import { HOME, assetHref, assetsHref, labelsHref, manageHref, readHref, reportHref, sectorHref, stockHref, stockItemHref } from "../../shared/links";
+import { HOME, assetHref, assetsHref, labelsHref, manageHref, placesHref, readHref, reportHref, sectorHref, stockHref, stockItemHref, suppliersHref } from "../../shared/links";
 
 // Peças de tela comuns (servidor). Seguem a regra de design do core: lista num cartão só com divisórias, selo neutro
 // com bolinha, cor forte só para o que pede ação.
@@ -90,6 +90,8 @@ export type SectorNav = {
   features: SectorFeature[];
   /** A pessoa atua em mais de um setor: as abas ganham o caminho de volta para a escolha. */
   many: boolean;
+  /** Atalho para os locais e fornecedores da instituição (quem administra os locais sem ter a Gestão do setor). */
+  places?: boolean;
 };
 
 function SectorTabs({ active, nav }: { active: TabKey; nav: SectorNav }) {
@@ -112,6 +114,18 @@ function SectorTabs({ active, nav }: { active: TabKey; nav: SectorNav }) {
             {" · "}
             <Link href={HOME} className="underline-offset-2 hover:underline">
               trocar de setor
+            </Link>
+          </>
+        )}
+        {nav.places && (
+          <>
+            {" · "}
+            <Link href={placesHref} className="underline-offset-2 hover:underline">
+              locais
+            </Link>
+            {" · "}
+            <Link href={suppliersHref} className="underline-offset-2 hover:underline">
+              fornecedores
             </Link>
           </>
         )}

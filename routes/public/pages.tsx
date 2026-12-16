@@ -28,7 +28,7 @@ import { listMyAssetsHandler } from "../../features/my-assets/handler";
 import { getAccess, requireMyAssets, type Access, type SectorAccess } from "../../shared/access";
 import { canEditPlaces } from "../../shared/sector-access";
 import { formatDay, formatWhen, todayIso } from "../../shared/dates";
-import { FEATURE_INFO, ROLE_LABEL, grantsFor } from "../../shared/features";
+import { ROLE_LABEL, grantsFor } from "../../shared/features";
 import {
   ASSET_FILTERS,
   HOME,
@@ -125,7 +125,9 @@ async function enter(returnPath: string): Promise<Access> {
 }
 
 function navFor(access: Access, current: SectorAccess): SectorNav {
-  return { slug: current.sector.slug, name: current.sector.name, capabilities: current.capabilities, features: current.sector.features, many: access.sectors.length > 1 };
+  // Quem administra os locais sem administrar o setor não vê a Gestão: os locais e fornecedores ganham um atalho nas abas.
+  const places = access.isLocationAdmin && !current.can("manageSector");
+  return { slug: current.sector.slug, name: current.sector.name, capabilities: current.capabilities, features: current.sector.features, many: access.sectors.length > 1, places };
 }
 
 type Entered = { access: Access; current: SectorAccess; nav: SectorNav; slug: string };
@@ -155,74 +157,50 @@ function Problem({ message }: { message: string }) {
 
 export async function HomePage() {
   const { access, mine } = await enterLogged(HOME);
-  if (access.sectors.length === 0 && !access.isLocationAdmin) {
-    if (!mine) notFound();
-    redirect(myAssetsHref);
+  // Um setor só: entra direto nele. Sem setor: quem cuida dos locais vai aos locais; quem só tem equipamentos sob a
+  // sua responsabilidade vai a Meus equipamentos.
+  if (access.sectors.length === 1) redirect(sectorHref(access.sectors[0].sector.slug));
+  if (access.sectors.length === 0) {
+    if (access.isLocationAdmin) redirect(placesHref);
+    if (mine) redirect(myAssetsHref);
+    notFound();
   }
-  if (access.sectors.length === 1 && !access.isLocationAdmin && !mine) redirect(sectorHref(access.sectors[0].sector.slug));
-  if (access.sectors.length === 0 && !mine) redirect(placesHref);
+  const ownCount = mine ? await myAssetsCount() : 0;
   return (
-    <Frame tab="home" nav={null} title="Patrimônio" subtitle="Escolha onde quer trabalhar agora." width="medium">
+    <Frame tab="home" nav={null} title="Patrimônio" subtitle="Escolha o setor." width="medium">
       <ul className={LIST_CLASS}>
         {access.sectors.map(({ sector, role }) => (
           <li key={sector.id}>
             <Link href={sectorHref(sector.slug)} className={ROW_LINK_CLASS}>
               <span className="min-w-0 flex-1 space-y-0.5">
                 <span className="block truncate text-sm font-medium text-foreground">{sector.name}</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {ROLE_LABEL[role]} · {sector.description || sector.features.map((feature) => FEATURE_INFO[feature].label).join(", ")}
-                </span>
+                <span className="block truncate text-xs text-muted-foreground">{sector.description ? `${ROLE_LABEL[role]} · ${sector.description}` : ROLE_LABEL[role]}</span>
               </span>
               <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
             </Link>
           </li>
         ))}
-        {mine && (
-          <li>
-            <Link href={myAssetsHref} className={ROW_LINK_CLASS}>
-              <span className="min-w-0 flex-1 space-y-0.5">
-                <span className="block truncate text-sm font-medium text-foreground">Meus equipamentos</span>
-                <span className="block truncate text-xs text-muted-foreground">O que está sob a sua responsabilidade ou de uma equipe sua</span>
-              </span>
-              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
-            </Link>
-          </li>
-        )}
-        {canEditPlaces(access) && (
-          <li>
-            <Link href={teamsHref} className={ROW_LINK_CLASS}>
-              <span className="min-w-0 flex-1 space-y-0.5">
-                <span className="block truncate text-sm font-medium text-foreground">Equipes</span>
-                <span className="block truncate text-xs text-muted-foreground">Quem responde junto por equipamentos: uma lista para todos os setores</span>
-              </span>
-              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
-            </Link>
-          </li>
-        )}
-        {canEditPlaces(access) && (
-          <li>
-            <Link href={suppliersHref} className={ROW_LINK_CLASS}>
-              <span className="min-w-0 flex-1 space-y-0.5">
-                <span className="block truncate text-sm font-medium text-foreground">Fornecedores e assistências</span>
-                <span className="block truncate text-xs text-muted-foreground">De quem se compra e quem conserta: uma lista para todos os setores</span>
-              </span>
-              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
-            </Link>
-          </li>
-        )}
-        {canEditPlaces(access) && (
-          <li>
-            <Link href={placesHref} className={ROW_LINK_CLASS}>
-              <span className="min-w-0 flex-1 space-y-0.5">
-                <span className="block truncate text-sm font-medium text-foreground">Locais da instituição</span>
-                <span className="block truncate text-xs text-muted-foreground">Unidades, blocos e salas: uma lista para todos os setores</span>
-              </span>
-              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" />
-            </Link>
-          </li>
-        )}
       </ul>
+      {ownCount > 0 && <MyAssetsHint count={ownCount} />}
     </Frame>
+  );
+}
+
+/** Quantos equipamentos estão sob a responsabilidade da pessoa (dela ou de equipe dela). */
+async function myAssetsCount(): Promise<number> {
+  const result = await listMyAssetsHandler();
+  return result.success ? result.data.length : 0;
+}
+
+/** Linha discreta para Meus equipamentos: só aparece para quem tem algum equipamento sob a sua responsabilidade. */
+function MyAssetsHint({ count }: { count: number }) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      {count === 1 ? "1 equipamento está" : `${count} equipamentos estão`} sob a sua responsabilidade.{" "}
+      <Link href={myAssetsHref} className="text-foreground underline underline-offset-2">
+        Ver meus equipamentos
+      </Link>
+    </p>
   );
 }
 
@@ -240,11 +218,6 @@ export async function PlacesPage() {
       title="Locais da instituição"
       subtitle={access.isLocationAdmin ? "FEM > Unidade > Bloco > Sala. Você administra os locais: cria unidades e blocos e mescla duplicados." : "FEM > Unidade > Bloco > Sala. Você pode criar e corrigir locais; unidades, blocos e mesclas são de quem administra os locais."}
       back={access.sectors.length > 0 ? { href: HOME, label: "Patrimônio" } : undefined}
-      actions={
-        <Link href={teamsHref} className="text-sm text-muted-foreground hover:underline">
-          Equipes
-        </Link>
-      }
       width="medium"
     >
       {result.success ? <PlacesAdmin data={result.data} /> : <Problem message={result.error.message} />}
@@ -362,7 +335,9 @@ export async function MyAssetsPage() {
 export async function SectorHomePage({ params }: { params: SectorParams }) {
   const { setor } = await params;
   const { nav, slug, current } = await enterSector(setor, sectorHref);
-  const [result, badges] = await Promise.all([getHomeHandler(slug), badgeSettingsForViewer()]);
+  const [result, badges, mine] = await Promise.all([getHomeHandler(slug), badgeSettingsForViewer(), requireMyAssets()]);
+  // Quem entra direto no setor (tem um só) não passa pela escolha: o aviso de Meus equipamentos fica aqui.
+  const ownCount = mine.success ? await myAssetsCount() : 0;
   const frame = { tab: "home" as const, nav, title: current.sector.name };
   if (!result.success) {
     return (
@@ -402,6 +377,7 @@ export async function SectorHomePage({ params }: { params: SectorParams }) {
       }
     >
       {!assets && !stock && <Notice>Este setor ainda não tem equipamentos nem estoque ligados. Quem liga os recursos do setor é a administração do portal.</Notice>}
+      {ownCount > 0 && <MyAssetsHint count={ownCount} />}
 
       {assets && (
         <section className="space-y-3" aria-labelledby="patrimonio-attention">
@@ -1741,15 +1717,20 @@ export async function ManagePage({ params }: { params: SectorParams }) {
           <section className="space-y-3" aria-labelledby="patrimonio-manage-places">
             <div className="space-y-1">
               <h2 id="patrimonio-manage-places" className="text-lg font-semibold tracking-tight text-foreground">
-                Locais
+                Locais e fornecedores
               </h2>
               <p className="text-sm text-muted-foreground">
-                A lista de locais é uma só para a instituição ({plural(catalog.data.locations.filter((location) => location.active).length, "local ativo", "locais ativos")}). Unidades, blocos e mesclas ficam com quem administra os locais.
+                As duas listas são uma só para a instituição, usadas por todos os setores ({plural(catalog.data.locations.filter((location) => location.active).length, "local ativo", "locais ativos")}). Unidades, blocos e mesclas de locais ficam com quem administra os locais.
               </p>
             </div>
-            <Button variant="outline" asChild>
-              <Link href={placesHref}>Abrir os locais</Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" asChild>
+                <Link href={placesHref}>Abrir os locais</Link>
+              </Button>
+              <Button variant="outline" asChild>
+                <Link href={suppliersHref}>Abrir os fornecedores</Link>
+              </Button>
+            </div>
           </section>
         </>
       )}

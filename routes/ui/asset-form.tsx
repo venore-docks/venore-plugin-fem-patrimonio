@@ -202,18 +202,22 @@ export function AssetForm({ sector, categories, locations, teams, suppliers, can
         <Field label="Responsável" optional hint="E-mail da conta da pessoa no portal. Ela vê o equipamento em Meus equipamentos.">
           <PersonPicker name="responsibleEmail" value={responsibleEmail} onChange={setResponsibleEmail} initialName={values?.responsibleName || null} label="Responsável pelo equipamento" />
         </Field>
-        <Field label="Equipe responsável" optional>
-          <select name="teamId" defaultValue={values?.teamId ?? ""} className={FIELD_CLASS}>
-            <option value="">Nenhuma</option>
-            {teams
-              .filter((team) => team.active || team.id === values?.teamId)
-              .map((team) => (
-                <option key={team.id} value={team.id}>
-                  {team.name}
-                </option>
-              ))}
-          </select>
-        </Field>
+        {/* Equipes saíram de uso (quem atua no equipamento é a pessoa do setor). O campo só aparece para o equipamento que
+            ainda tem uma equipe gravada, para poder tirá-la. */}
+        {values?.teamId && (
+          <Field label="Equipe responsável" optional hint="Equipes não são mais usadas: escolha Nenhuma para tirar.">
+            <select name="teamId" defaultValue={values.teamId} className={FIELD_CLASS}>
+              <option value="">Nenhuma</option>
+              {teams
+                .filter((team) => team.id === values.teamId)
+                .map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.name}
+                  </option>
+                ))}
+            </select>
+          </Field>
+        )}
         <Field label="Quem usa" optional hint="Texto livre, para quem não tem conta no portal.">
           <Input name="custodianName" defaultValue={values?.custodianName} placeholder="Quem usa no dia a dia" maxLength={80} />
         </Field>

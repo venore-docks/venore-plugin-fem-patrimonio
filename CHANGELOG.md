@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.8.1
+
+- **Entrada do Patrimônio mais simples**: quem atua em um setor só entra direto nele; com mais de um, a entrada
+  mostra apenas os setores da pessoa. Locais e fornecedores saíram da entrada e ficam na Gestão do setor (quem
+  administra os locais sem administrar o setor tem um atalho ao lado do nome do setor).
+- **Meus equipamentos só quando há algum**: uma linha discreta, na entrada e no início do setor, aparece só para quem
+  tem equipamento sob a sua responsabilidade.
+- **Equipes saem de uso**: sem link na entrada nem nos locais; o campo "Equipe responsável" só aparece no equipamento
+  que ainda tem uma equipe gravada, para poder tirá-la.
+
 ## v0.8.0
 
 - **Logo da etiqueta enviada no admin**: em `/admin/patrimonio` › "Etiqueta impressa", envie (ou escolha da

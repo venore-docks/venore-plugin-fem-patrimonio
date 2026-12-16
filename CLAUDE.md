@@ -78,7 +78,9 @@ de tela em português.
   (`FieldChange.label`).
 - **Responsável** (`shared/responsible.ts`): pessoa com conta no portal (`responsible_email`/`_name`) e/ou equipe
   (`team_id`); `responsible_since` anda junto com os dois. Equipes (`teams`, `team_members`) são da instituição,
-  como os locais (`requirePlaces("edit")`); a equipe é desativada, o membro é apagado (configuração).
+  como os locais (`requirePlaces("edit")`); a equipe é desativada, o membro é apagado (configuração). Equipes saíram
+  de uso nas telas (quem atua é a pessoa vinculada ao setor): sem link, e o campo só aparece no equipamento que ainda
+  tem `team_id`, para tirá-lo. Os dados e a página `/patrimonio/equipes` continuam, sem entrada.
   `custodian_name` é só "Quem usa", texto livre.
 - **Meus equipamentos** (`features/my-assets`): porta pelo RBAC (`patrimonio.meus-equipamentos`,
   `requireMyAssets`), não pelo setor. Devolve só o que é da pessoa (ou de equipe dela), sem valores; equipamento de
@@ -118,7 +120,10 @@ de tela em português.
 - **Telas** (`routes/public/pages.tsx`): cada página chama `enterSector()` (plugin ativo, login, vínculo com o setor do
   endereço e a capacidade da tela); sem acesso, `notFound()`. Em `route-table.ts` a primeira regra que casa vence:
   caminho fixo (`novo`) antes do que tem parâmetro. Mudança sem diálogo de confirmação: grava e oferece "Desfazer" no aviso
-  (`routes/ui/use-run.ts`). A folha de impressão é a única rota `standalone` (`/ext/...`).
+  (`routes/ui/use-run.ts`). A folha de impressão é a única rota `standalone` (`/ext/...`). A entrada `/patrimonio`
+  leva direto ao setor de quem tem um só e lista apenas os setores da pessoa; locais e fornecedores ficam na Gestão
+  do setor (atalho nas abas para quem administra locais sem a Gestão, `SectorNav.places`); Meus equipamentos aparece
+  como uma linha só quando a pessoa tem algum.
 - **Colabora** é dependência OPCIONAL, declarada só aqui (`manifest.ts`). A ligação é sempre por
   `importActivePluginBarrel` (`shared/colabora-bridge.ts`), nunca import direto, com tipos estruturais; o Colabora
   não declara este plugin (as duas declarações formam ciclo) e consome o barrel daqui (`index.ts`): mudar uma
