@@ -5,6 +5,7 @@ import type { Access, SectorAccess } from "../shared/sector-access";
 import { STOCK_FEATURES, TECH_FEATURES, createWorld, type World } from "../tests/support/fake-world";
 import { changeAssetStatus } from "./change-asset-status/service";
 import { deleteAsset } from "./delete-asset/service";
+import { deleteRecord } from "./delete-records/service";
 import { editAsset } from "./edit-asset/service";
 import { generateLabels } from "./generate-labels/service";
 import { getAsset } from "./get-asset/service";
@@ -400,6 +401,37 @@ describe("apagar equipamento", () => {
 
   it("equipamento que não existe (ou já apagado): não encontrado", async () => {
     expect(failureOf(await deleteAsset(manager, { assetId: "nao-existe", confirmation: "1" })).code).toBe("NOT_FOUND");
+  });
+});
+
+describe("apagar cadastros de apoio", () => {
+  it("só apaga o que nunca foi usado; o que já foi usado diz por quê e pede para desativar", async () => {
+    const vazio = world().addLocation("Sala 999");
+    unwrap(await deleteRecord("location", vazio.id));
+    expect(world().locations.some((location) => location.id === vazio.id)).toBe(false);
+
+    const assetId = await registerProjector();
+    expect(failureOf(await deleteRecord("location", sala101.id))).toEqual({ code: "IN_USE", message: "Este local já foi usado (equipamentos) e não pode ser apagado. Desative-o para tirá-lo das escolhas." });
+    expect(failureOf(await deleteRecord("category", projetor.id, manager)).message).toBe("Esta categoria já foi usada (equipamentos) e não pode ser apagada. Desative-a para tirá-la das escolhas.");
+
+    // Depois de sair da Sala 101, o histórico ainda aponta para ela: continua sem poder apagar.
+    unwrap(await moveAsset(technician, { assetId, locationId: oficina.id, reason: "teste" }));
+    expect(failureOf(await deleteRecord("location", sala101.id)).message).toContain("(histórico de equipamentos)");
+
+    unwrap(await deleteRecord("category", notebook.id, manager));
+    expect(failureOf(await deleteRecord("category", notebook.id, manager)).code).toBe("NOT_FOUND");
+  });
+
+  it("categoria de outro setor: não encontrada; unidade com bloco e fornecedor em uso não se apagam", async () => {
+    const almox = world().access(world().addSector("Outro", STOCK_FEATURES, "outro"), "admin");
+    expect(failureOf(await deleteRecord("category", notebook.id, almox)).code).toBe("NOT_FOUND");
+
+    const unidade = world().addUnit("Sede");
+    world().addArea("Bloco 7", unidade);
+    expect(failureOf(await deleteRecord("unit", unidade.id)).message).toContain("(blocos)");
+
+    const fornecedor = world().addSupplier("Assistência X");
+    unwrap(await deleteRecord("supplier", fornecedor.id));
   });
 });
 

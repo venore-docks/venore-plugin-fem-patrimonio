@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.8.2
+
+- **Locais e Fornecedores no menu**: viraram abas do Patrimônio (para administradores de setor e de locais); a tela
+  continua com as abas do setor.
+- **Apagar categorias, unidades, blocos, locais e fornecedores**: botão "Apagar" ao lado de "Desativar", com diálogo
+  de confirmação. Só apaga o que nunca foi usado; se já foi, o aviso diz onde (equipamentos, histórico…) e sugere
+  desativar.
+
 ## v0.8.1
 
 - **Entrada do Patrimônio mais simples**: quem atua em um setor só entra direto nele; com mais de um, a entrada

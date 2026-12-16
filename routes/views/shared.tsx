@@ -4,7 +4,7 @@ import { cn } from "@venore/plugin-sdk/ui";
 import { STATUS_LABEL, type AssetStatus, type AssetSummary, type Capabilities, type SectorFeature, type StockItemSummary } from "../../contracts/types";
 import type { BadgeSettings } from "../../shared/rules/badges";
 import { AssetCodes } from "./code-badge";
-import { HOME, assetHref, assetsHref, labelsHref, manageHref, placesHref, readHref, reportHref, sectorHref, stockHref, stockItemHref, suppliersHref } from "../../shared/links";
+import { HOME, assetHref, assetsHref, labelsHref, manageHref, placesHref, readHref, reportHref, sectorHref, stockHref, stockItemHref, suppliersHref, withQuery } from "../../shared/links";
 
 // Peças de tela comuns (servidor). Seguem a regra de design do core: lista num cartão só com divisórias, selo neutro
 // com bolinha, cor forte só para o que pede ação.
@@ -80,7 +80,7 @@ export function Notice({ tone = "neutral", children }: { tone?: "neutral" | "war
   );
 }
 
-export type TabKey = "home" | "assets" | "stock" | "labels" | "read" | "reports" | "manage";
+export type TabKey = "home" | "assets" | "stock" | "labels" | "read" | "reports" | "manage" | "places" | "suppliers";
 
 /** O setor em que a pessoa está navegando, com o que ela pode nele (para as abas). */
 export type SectorNav = {
@@ -90,7 +90,7 @@ export type SectorNav = {
   features: SectorFeature[];
   /** A pessoa atua em mais de um setor: as abas ganham o caminho de volta para a escolha. */
   many: boolean;
-  /** Atalho para os locais e fornecedores da instituição (quem administra os locais sem ter a Gestão do setor). */
+  /** Abas de Locais e Fornecedores (listas da instituição): administrador de algum setor ou dos locais. */
   places?: boolean;
 };
 
@@ -103,6 +103,8 @@ function SectorTabs({ active, nav }: { active: TabKey; nav: SectorNav }) {
     { key: "labels", label: "Etiquetas", href: labelsHref(nav.slug), show: can.generateLabels },
     { key: "read", label: "Ler etiqueta", href: readHref(nav.slug), show: can.viewAssets && nav.features.includes("labels") },
     { key: "reports", label: "Relatórios", href: reportHref(nav.slug), show: can.manageSector },
+    { key: "places", label: "Locais", href: withQuery(placesHref, { setor: nav.slug }), show: Boolean(nav.places) },
+    { key: "suppliers", label: "Fornecedores", href: withQuery(suppliersHref, { setor: nav.slug }), show: Boolean(nav.places) },
     { key: "manage", label: "Gestão", href: manageHref(nav.slug), show: can.manageSector },
   ];
   return (
@@ -117,18 +119,7 @@ function SectorTabs({ active, nav }: { active: TabKey; nav: SectorNav }) {
             </Link>
           </>
         )}
-        {nav.places && (
-          <>
-            {" · "}
-            <Link href={placesHref} className="underline-offset-2 hover:underline">
-              locais
-            </Link>
-            {" · "}
-            <Link href={suppliersHref} className="underline-offset-2 hover:underline">
-              fornecedores
-            </Link>
-          </>
-        )}
+
       </p>
       <nav aria-label={`Patrimônio: ${nav.name}`} className="flex gap-5 overflow-x-auto border-b text-sm">
         {tabs

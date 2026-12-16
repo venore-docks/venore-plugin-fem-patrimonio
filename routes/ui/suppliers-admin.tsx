@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button, Input } from "@venore/plugin-sdk/ui";
 import type { SupplierListItem } from "../../contracts/types";
-import { saveSupplierAction, type PatrimonioActionResult } from "../actions";
+import { deletePlaceAction, saveSupplierAction, type PatrimonioActionResult } from "../actions";
+import { DeleteRecordButton } from "./delete-record-button";
 import { UNDO_TOAST_MS } from "./use-run";
 
 // Fornecedores e assistências da instituição: de quem se compra e para onde o equipamento vai em manutenção. Não se
@@ -97,6 +98,7 @@ function SupplierRow({ supplier }: { supplier: SupplierListItem }) {
       >
         {supplier.active ? "Desativar" : "Reativar"}
       </button>
+      <DeleteRecordButton what="o fornecedor" name={supplier.name} done="Fornecedor apagado." action={() => deletePlaceAction({ kind: "supplier", id: supplier.id })} />
     </li>
   );
 }

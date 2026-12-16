@@ -365,6 +365,44 @@ export function createWorld() {
     async releaseLabel(code) {
       state.labels = state.labels.map((label) => (label.code === code ? { ...label, targetType: null, targetId: null, assignedAt: null } : label));
     },
+    async lockRecord(kind, id) {
+      if (kind === "category") {
+        const found = state.categories.find((category) => category.id === id);
+        return found ? { id: found.id, sectorId: found.sectorId } : null;
+      }
+      const list: { id: string }[] = kind === "unit" ? state.units : kind === "area" ? state.areas : kind === "location" ? state.locations : state.suppliers;
+      return list.some((row) => row.id === id) ? { id, sectorId: null } : null;
+    },
+    async recordUsage(kind, id) {
+      const inHistory = state.events.some((event) => JSON.stringify(event.data).includes(`"${id}"`));
+      const used: string[] = [];
+      if (kind === "category") {
+        if (state.assets.some((asset) => asset.categoryId === id)) used.push("equipamentos");
+        if (state.batches.some((batch) => batch.categoryId === id)) used.push("lotes de etiquetas");
+      } else if (kind === "unit") {
+        if (state.areas.some((area) => area.unitId === id)) used.push("blocos");
+        if (state.locations.some((location) => location.unitId === id)) used.push("locais");
+      } else if (kind === "area") {
+        if (state.locations.some((location) => location.areaId === id)) used.push("locais");
+      } else if (kind === "location") {
+        if (state.assets.some((asset) => asset.locationId === id)) used.push("equipamentos");
+        if (state.stockItems.some((item) => item.locationId === id)) used.push("itens de estoque");
+        if (state.inventories.some((inventory) => inventory.locationId === id)) used.push("conferências");
+        if (state.merges.some((merge) => merge.fromLocationId === id || merge.toLocationId === id) || state.locations.some((location) => location.mergedIntoId === id)) used.push("mesclas");
+        if (inHistory) used.push("histórico de equipamentos");
+      } else {
+        if (state.assets.some((asset) => asset.purchaseSupplierId === id || asset.maintenanceSupplierId === id)) used.push("equipamentos");
+        if (inHistory) used.push("histórico de equipamentos");
+      }
+      return used.length > 0 ? used.join(", ") : null;
+    },
+    async deleteRecord(kind, id) {
+      if (kind === "category") state.categories = state.categories.filter((row) => row.id !== id);
+      else if (kind === "unit") state.units = state.units.filter((row) => row.id !== id);
+      else if (kind === "area") state.areas = state.areas.filter((row) => row.id !== id);
+      else if (kind === "location") state.locations = state.locations.filter((row) => row.id !== id);
+      else state.suppliers = state.suppliers.filter((row) => row.id !== id);
+    },
     async purgeAsset(assetId) {
       state.assetTickets = state.assetTickets.filter((ticket) => ticket.assetId !== assetId);
       state.inventoryItems = state.inventoryItems.filter((item) => item.assetId !== assetId);

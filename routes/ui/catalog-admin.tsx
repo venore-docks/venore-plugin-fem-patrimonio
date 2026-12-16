@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button, Input } from "@venore/plugin-sdk/ui";
 import type { CategoryOption } from "../../contracts/types";
-import { saveCategoryAction, type PatrimonioActionResult } from "../actions";
+import { deleteCategoryAction, saveCategoryAction, type PatrimonioActionResult } from "../actions";
+import { DeleteRecordButton } from "./delete-record-button";
 import { CategoryFieldsEditor } from "./category-fields";
 
 // Gestão do setor: as categorias (os locais, que são da instituição toda, ficam em places-admin.tsx). Nada é apagado (o
@@ -110,6 +111,7 @@ function CategoryRow({ sector, lamp, labels, category }: { sector: string; lamp:
       >
         {category.active ? "Desativar" : "Reativar"}
       </button>
+      <DeleteRecordButton what="a categoria" name={category.name} done="Categoria apagada." action={() => deleteCategoryAction({ sector, categoryId: category.id })} />
      </div>
       {fieldsOpen && <CategoryFieldsEditor sector={sector} category={category} onClose={() => setFieldsOpen(false)} />}
     </li>

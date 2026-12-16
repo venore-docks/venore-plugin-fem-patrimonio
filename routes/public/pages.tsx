@@ -125,8 +125,9 @@ async function enter(returnPath: string): Promise<Access> {
 }
 
 function navFor(access: Access, current: SectorAccess): SectorNav {
-  // Quem administra os locais sem administrar o setor não vê a Gestão: os locais e fornecedores ganham um atalho nas abas.
-  const places = access.isLocationAdmin && !current.can("manageSector");
+  // Locais e fornecedores são da instituição, mas ficam nas abas de quem pode cuidar deles (administrador de algum setor
+  // ou de locais), levando o setor no endereço para as abas continuarem lá.
+  const places = canEditPlaces(access);
   return { slug: current.sector.slug, name: current.sector.name, capabilities: current.capabilities, features: current.sector.features, many: access.sectors.length > 1, places };
 }
 
@@ -207,17 +208,22 @@ function MyAssetsHint({ count }: { count: number }) {
 // ---------------------------------------------------------------------------------------------------------------
 // Locais da instituição (quem administra os locais ou algum setor)
 
-export async function PlacesPage() {
+/** As abas nas telas da instituição: as do setor do endereço (`?setor=`) ou, sem ele, as do primeiro setor da pessoa. */
+function institutionNav(access: Access, setor: string | undefined): SectorNav | null {
+  const current = access.sectors.find((item) => item.sector.slug === setor) ?? access.sectors[0];
+  return current ? navFor(access, current) : null;
+}
+
+export async function PlacesPage({ searchParams }: { searchParams: SearchParams }) {
   const access = await enter(placesHref);
   if (!canEditPlaces(access)) notFound();
-  const result = await getPlacesHandler();
+  const [result, query] = await Promise.all([getPlacesHandler(), searchParams]);
   return (
     <Frame
-      tab="home"
-      nav={null}
+      tab="places"
+      nav={institutionNav(access, first(query.setor))}
       title="Locais da instituição"
       subtitle={access.isLocationAdmin ? "FEM > Unidade > Bloco > Sala. Você administra os locais: cria unidades e blocos e mescla duplicados." : "FEM > Unidade > Bloco > Sala. Você pode criar e corrigir locais; unidades, blocos e mesclas são de quem administra os locais."}
-      back={access.sectors.length > 0 ? { href: HOME, label: "Patrimônio" } : undefined}
       width="medium"
     >
       {result.success ? <PlacesAdmin data={result.data} /> : <Problem message={result.error.message} />}
@@ -246,17 +252,16 @@ export async function TeamsPage() {
   );
 }
 
-export async function SuppliersPage() {
+export async function SuppliersPage({ searchParams }: { searchParams: SearchParams }) {
   const access = await enter(suppliersHref);
   if (!canEditPlaces(access)) notFound();
-  const result = await getSuppliersHandler();
+  const [result, query] = await Promise.all([getSuppliersHandler(), searchParams]);
   return (
     <Frame
-      tab="home"
-      nav={null}
+      tab="suppliers"
+      nav={institutionNav(access, first(query.setor))}
       title="Fornecedores e assistências"
       subtitle="De quem se compra e para onde o equipamento vai em manutenção. Uma lista para todos os setores."
-      back={{ href: HOME, label: "Patrimônio" }}
       width="medium"
     >
       {result.success ? <SuppliersAdmin suppliers={result.data} /> : <Problem message={result.error.message} />}
@@ -1714,24 +1719,6 @@ export async function ManagePage({ params }: { params: SectorParams }) {
       ) : (
         <>
           {current.hasFeature("assets") && <CategoriesAdmin sector={slug} lamp={current.hasFeature("lamp_hours")} labels={current.hasFeature("labels")} categories={catalog.data.categories} />}
-          <section className="space-y-3" aria-labelledby="patrimonio-manage-places">
-            <div className="space-y-1">
-              <h2 id="patrimonio-manage-places" className="text-lg font-semibold tracking-tight text-foreground">
-                Locais e fornecedores
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                As duas listas são uma só para a instituição, usadas por todos os setores ({plural(catalog.data.locations.filter((location) => location.active).length, "local ativo", "locais ativos")}). Unidades, blocos e mesclas de locais ficam com quem administra os locais.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" asChild>
-                <Link href={placesHref}>Abrir os locais</Link>
-              </Button>
-              <Button variant="outline" asChild>
-                <Link href={suppliersHref}>Abrir os fornecedores</Link>
-              </Button>
-            </div>
-          </section>
         </>
       )}
     </Frame>

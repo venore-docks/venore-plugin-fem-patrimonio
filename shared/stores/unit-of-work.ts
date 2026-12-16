@@ -58,6 +58,9 @@ export type NewMergeValues = {
   reversesMergeId?: string;
 };
 
+/** Cadastros de apoio que se apagam quando nunca foram usados (features/delete-records). */
+export type RecordKind = "category" | "unit" | "area" | "location" | "supplier";
+
 export type Unit = {
   /** Lê o equipamento e trava a linha até o fim da transação. */
   lockAsset(assetId: string): Promise<AssetRow | null>;
@@ -78,6 +81,11 @@ export type Unit = {
   releaseLabel(code: string): Promise<void>;
   /** Apaga de vez o equipamento e tudo que é dele (só para cadastro errado ou de teste: features/delete-asset). */
   purgeAsset(assetId: string): Promise<void>;
+  /** Trava o cadastro de apoio; `sectorId` só existe na categoria. */
+  lockRecord(kind: RecordKind, id: string): Promise<{ id: string; sectorId: string | null } | null>;
+  /** O que ainda aponta para o cadastro, em palavras ("equipamentos", "histórico"…); null = nunca foi usado. */
+  recordUsage(kind: RecordKind, id: string): Promise<string | null>;
+  deleteRecord(kind: RecordKind, id: string): Promise<void>;
   /** Lê a categoria e trava a linha: dois lotes da mesma categoria não tiram a mesma faixa de códigos. */
   lockCategory(categoryId: string): Promise<CategoryRow | null>;
   /** Todos os códigos que começam pelo prefixo (em qualquer setor: o código é único no portal). */
@@ -240,6 +248,45 @@ function unitFor(tx: Transaction): Unit {
     },
     async releaseLabel(code) {
       await tx.update(labels).set({ targetType: null, targetId: null, assignedAt: null }).where(eq(labels.code, code));
+    },
+    async lockRecord(kind, id) {
+      if (kind === "category") {
+        const [row] = await tx.select({ id: assetCategories.id, sectorId: assetCategories.sectorId }).from(assetCategories).where(eq(assetCategories.id, id)).limit(1).for("update");
+        return row ?? null;
+      }
+      const table = kind === "unit" ? units : kind === "area" ? locationAreas : kind === "location" ? locations : suppliers;
+      const [row] = await tx.select({ id: table.id }).from(table).where(eq(table.id, id)).limit(1).for("update");
+      return row ? { id: row.id, sectorId: null } : null;
+    },
+    async recordUsage(kind, id) {
+      const any = async (query: Promise<unknown[]>) => (await query).length > 0;
+      // O histórico guarda ids de local e de fornecedor dentro do registro (o estorno precisa deles).
+      const inHistory = () => any(tx.select({ id: assetEvents.id }).from(assetEvents).where(sql`${assetEvents.data}::text like ${`%"${id}"%`}`).limit(1));
+      const used: string[] = [];
+      if (kind === "category") {
+        if (await any(tx.select({ id: assets.id }).from(assets).where(eq(assets.categoryId, id)).limit(1))) used.push("equipamentos");
+        if (await any(tx.select({ id: labelBatches.id }).from(labelBatches).where(eq(labelBatches.categoryId, id)).limit(1))) used.push("lotes de etiquetas");
+      } else if (kind === "unit") {
+        if (await any(tx.select({ id: locationAreas.id }).from(locationAreas).where(eq(locationAreas.unitId, id)).limit(1))) used.push("blocos");
+        if (await any(tx.select({ id: locations.id }).from(locations).where(eq(locations.unitId, id)).limit(1))) used.push("locais");
+      } else if (kind === "area") {
+        if (await any(tx.select({ id: locations.id }).from(locations).where(eq(locations.areaId, id)).limit(1))) used.push("locais");
+      } else if (kind === "location") {
+        if (await any(tx.select({ id: assets.id }).from(assets).where(eq(assets.locationId, id)).limit(1))) used.push("equipamentos");
+        if (await any(tx.select({ id: stockItems.id }).from(stockItems).where(eq(stockItems.locationId, id)).limit(1))) used.push("itens de estoque");
+        if (await any(tx.select({ id: inventories.id }).from(inventories).where(eq(inventories.locationId, id)).limit(1))) used.push("conferências");
+        if (await any(tx.select({ id: locationMerges.id }).from(locationMerges).where(or(eq(locationMerges.fromLocationId, id), eq(locationMerges.toLocationId, id))).limit(1))) used.push("mesclas");
+        if (await any(tx.select({ id: locations.id }).from(locations).where(eq(locations.mergedIntoId, id)).limit(1))) used.push("mesclas");
+        if (await inHistory()) used.push("histórico de equipamentos");
+      } else {
+        if (await any(tx.select({ id: assets.id }).from(assets).where(or(eq(assets.purchaseSupplierId, id), eq(assets.maintenanceSupplierId, id))).limit(1))) used.push("equipamentos");
+        if (await inHistory()) used.push("histórico de equipamentos");
+      }
+      return used.length > 0 ? [...new Set(used)].join(", ") : null;
+    },
+    async deleteRecord(kind, id) {
+      const table = kind === "category" ? assetCategories : kind === "unit" ? units : kind === "area" ? locationAreas : kind === "location" ? locations : suppliers;
+      await tx.delete(table).where(eq(table.id, id));
     },
     async purgeAsset(assetId) {
       await tx.delete(assetTickets).where(eq(assetTickets.assetId, assetId));

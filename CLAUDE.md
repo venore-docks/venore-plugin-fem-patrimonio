@@ -33,7 +33,9 @@ de tela em português.
   contra dois envios simultâneos e viram uma falha legível (`CONFLICT`).
 - **Nada se apaga.** `asset_events` e `stock_movements` só recebem inserções. Erro se desfaz com estorno (`planReversal`), que é outro
   registro e não se estorna. Local e situação só voltam se nada mudou depois; numa intervenção, cada efeito volta se
-  ainda está como ela deixou. Locais, categorias, itens de estoque e setores são desativados, nunca apagados. A exceção é `sector_members`, que
+  ainda está como ela deixou. Locais, categorias, itens de estoque e setores são desativados; categoria, unidade, bloco, local e fornecedor que
+  NUNCA foram usados também se apagam (`features/delete-records`, `Unit.recordUsage`: nenhum equipamento, estoque,
+  lote, conferência, mescla nem registro do histórico aponta para eles), com diálogo de confirmação. A exceção é `sector_members`, que
   é configuração: tirar uma pessoa do setor apaga o vínculo (os registros dela guardam o nome copiado). A outra é
   apagar equipamento (`features/delete-asset`, `Unit.purgeAsset`): só o administrador do setor (`manageSector`),
   para cadastro errado ou de teste, com o número de patrimônio digitado (`deleteConfirmationMatches`, conferido no
@@ -121,8 +123,9 @@ de tela em português.
   endereço e a capacidade da tela); sem acesso, `notFound()`. Em `route-table.ts` a primeira regra que casa vence:
   caminho fixo (`novo`) antes do que tem parâmetro. Mudança sem diálogo de confirmação: grava e oferece "Desfazer" no aviso
   (`routes/ui/use-run.ts`). A folha de impressão é a única rota `standalone` (`/ext/...`). A entrada `/patrimonio`
-  leva direto ao setor de quem tem um só e lista apenas os setores da pessoa; locais e fornecedores ficam na Gestão
-  do setor (atalho nas abas para quem administra locais sem a Gestão, `SectorNav.places`); Meus equipamentos aparece
+  leva direto ao setor de quem tem um só e lista apenas os setores da pessoa; Locais e Fornecedores são abas do
+  setor para quem pode cuidar deles (`SectorNav.places` = `canEditPlaces`), com `?setor=` no endereço para as abas
+  continuarem; Meus equipamentos aparece
   como uma linha só quando a pessoa tem algum.
 - **Colabora** é dependência OPCIONAL, declarada só aqui (`manifest.ts`). A ligação é sempre por
   `importActivePluginBarrel` (`shared/colabora-bridge.ts`), nunca import direto, com tipos estruturais; o Colabora

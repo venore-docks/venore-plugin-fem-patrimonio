@@ -35,6 +35,7 @@ import { registerInterventionHandler, type InterventionForm } from "../features/
 import { reverseAssetEventHandler } from "../features/reverse-asset-event/handler";
 import { reverseStockMovementHandler } from "../features/reverse-stock-movement/handler";
 import { deleteAssetHandler } from "../features/delete-asset/handler";
+import { deleteCategoryHandler, deletePlaceHandler } from "../features/delete-records/handler";
 import { editStockItemHandler, registerStockItemHandler, type EditStockItemForm, type RegisterStockItemForm } from "../features/save-stock-item/handler";
 
 // Ações das telas do Patrimônio. Toda regra e autorização ficam no handler (requireSector / requirePlatformAdmin);
@@ -118,6 +119,15 @@ export async function reverseStockMovementAction(input: { movementId: string; re
 // Locais da instituição (/patrimonio/locais)
 export async function saveLocationAction(input: { id?: string; name: string; unitId?: string; areaId?: string; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {
   return run(() => saveLocationHandler(input));
+}
+
+/** Apaga local, unidade, bloco ou fornecedor que nunca foi usado. */
+export async function deletePlaceAction(input: { kind: "unit" | "area" | "location" | "supplier"; id: string }): Promise<PatrimonioActionResult<{ id: string }>> {
+  return run(() => deletePlaceHandler(input));
+}
+
+export async function deleteCategoryAction(input: { sector: string; categoryId: string }): Promise<PatrimonioActionResult<{ id: string }>> {
+  return run(() => deleteCategoryHandler(input));
 }
 
 export async function saveUnitAction(input: { id?: string; name: string; active?: boolean }): Promise<PatrimonioActionResult<{ id: string }>> {

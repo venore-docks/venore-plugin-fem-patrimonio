@@ -8,7 +8,8 @@ import type { AreaListItem, LocationAdminItem, PlaceListItem, PlacesData } from 
 import { formatWhen } from "../../shared/dates";
 import { ROOT_PLACE_NAME, placeKey, similarPlaces } from "../../shared/rules/places";
 import { plural } from "../../shared/rules/text";
-import { mergeLocationsAction, reverseMergeAction, saveAreaAction, saveLocationAction, saveUnitAction, type PatrimonioActionResult } from "../actions";
+import { deletePlaceAction, mergeLocationsAction, reverseMergeAction, saveAreaAction, saveLocationAction, saveUnitAction, type PatrimonioActionResult } from "../actions";
+import { DeleteRecordButton } from "./delete-record-button";
 import { FIELD_CLASS, Field } from "./fields";
 import { UNDO_TOAST_MS } from "./use-run";
 
@@ -319,6 +320,7 @@ function LocationRow({ data, location, highlighted }: { data: PlacesData; locati
           >
             {location.active ? "Desativar" : "Reativar"}
           </button>
+          {location.assetCount === 0 && location.stockCount === 0 && <DeleteRecordButton what="o local" name={location.name} done="Local apagado." action={() => deletePlaceAction({ kind: "location", id: location.id })} />}
         </>
       )}
     </li>
@@ -364,7 +366,7 @@ function LocationList({ data, highlighted }: { data: PlacesData; highlighted: st
 // ---------------------------------------------------------------------------------------------------------------
 // Unidades e blocos (quem administra os locais)
 
-function ListItemRow({ item, detail, onSave }: { item: PlaceListItem; detail?: string | null; onSave: (values: { name: string; active: boolean }) => () => Promise<PatrimonioActionResult<{ id: string }>> }) {
+function ListItemRow({ item, detail, kind, onSave }: { item: PlaceListItem; detail?: string | null; kind: "unit" | "area"; onSave: (values: { name: string; active: boolean }) => () => Promise<PatrimonioActionResult<{ id: string }>> }) {
   const { busy, save } = useSave();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(item.name);
@@ -398,6 +400,7 @@ function ListItemRow({ item, detail, onSave }: { item: PlaceListItem; detail?: s
       >
         {item.active ? "Desativar" : "Reativar"}
       </button>
+      <DeleteRecordButton what={kind === "unit" ? "a unidade" : "o bloco"} name={item.name} done={kind === "unit" ? "Unidade apagada." : "Bloco apagado."} action={() => deletePlaceAction({ kind, id: item.id })} />
     </li>
   );
 }
@@ -428,7 +431,7 @@ function UnitsAndAreas({ data }: { data: PlacesData }) {
           </form>
           <ul className={LIST_CLASS}>
             {data.units.map((unit) => (
-              <ListItemRow key={`${unit.id}-${unit.name}-${unit.active}`} item={unit} onSave={(values) => () => saveUnitAction({ id: unit.id, ...values })} />
+              <ListItemRow key={`${unit.id}-${unit.name}-${unit.active}`} item={unit} kind="unit" onSave={(values) => () => saveUnitAction({ id: unit.id, ...values })} />
             ))}
           </ul>
         </div>
@@ -461,7 +464,7 @@ function UnitsAndAreas({ data }: { data: PlacesData }) {
           </form>
           <ul className={LIST_CLASS}>
             {data.areas.map((area: AreaListItem) => (
-              <ListItemRow key={`${area.id}-${area.name}-${area.active}`} item={area} detail={area.unitName ?? ROOT_PLACE_NAME} onSave={(values) => () => saveAreaAction({ id: area.id, ...values })} />
+              <ListItemRow key={`${area.id}-${area.name}-${area.active}`} item={area} kind="area" detail={area.unitName ?? ROOT_PLACE_NAME} onSave={(values) => () => saveAreaAction({ id: area.id, ...values })} />
             ))}
           </ul>
         </div>
